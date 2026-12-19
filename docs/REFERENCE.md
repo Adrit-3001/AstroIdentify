@@ -278,6 +278,9 @@ File content decides the format: a PNG saved as `.jpg` loads as PNG, with a warn
 
 ## Known limitations (Milestone 1)
 
+- Clipping the sky to black can produce a zero global noise estimate even when isolated
+  pixels differ by a count or two. Preprocessing reports the measurement unchanged.
+
 - Background and noise are single **global** values. Images dominated by nebulosity or
   gradients get an inflated `noise_sigma` (see the pixel-to-pixel noise and warning).
   Milestone 2 adds local background and RMS maps for detection.
@@ -328,7 +331,10 @@ Edge flagged: 117 (9 accepted)
    standard-deviation RMS per tile, a 3×3 median filter over the tile grid, and
    interpolation to full resolution. This produces `background_map` and `background_rms`,
    and detection runs on `plane - background_map`. The RMS map is floored at the
-   quantization noise of integer data.
+   quantization noise of integer data. If more than half of the local RMS map falls below
+   that noise, the CLI warns of a possible clipped background and the metadata records
+   `background_model.clipped_background`. A one-count RMS floor then gives a five-count
+   threshold at the default detection sigma.
 3. **FWHM.** Unless `--fwhm` is given, circular Gaussians are fitted to up to 50 bright,
    unsaturated stars away from the edges, iterating until the median converges.
 4. **Detection.** photutils `DAOStarFinder` (DAOFIND) with the threshold
@@ -420,6 +426,7 @@ save_detection_outputs(detection, "outputs/field-detection")
 | `--min-snr` / `min_snr` | 5 | acceptance threshold on the (correlated-noise corrected) SNR |
 | `--box-size` / `background_box_size` | 64 | background tile size: larger than stars, smaller than gradients |
 | `--saturation-level` / `saturation_level` | from metadata | saturation threshold |
+| `clipped_rms_floor` | 1.0 | minimum RMS in counts for suspected clipping on integer images |
 | `aperture_radius_fwhm` | 1.0 | photometry aperture radius |
 | `max_fwhm_ratio` | 2.0 | `extended` rule |
 | `correct_correlated_noise` | true | apply the empty-aperture noise factor |
@@ -427,6 +434,10 @@ save_detection_outputs(detection, "outputs/field-detection")
 All values live in `DetectionConfig` (`src/astroidentify/config.py`) with documentation.
 
 ### Known limitations (Milestone 2)
+
+- A genuinely uniform integer image can also trigger the clipping warning. Raising the
+  floor suppresses isolated speckle but may hide faint stars. Floating-point images
+  have no assumed quantization step and keep the usual noise estimate.
 
 - **SNR is background-limited.** Source photon noise is excluded (gain unknown), and SNR is a
   ranking statistic, not a calibrated uncertainty. On heavily processed images the

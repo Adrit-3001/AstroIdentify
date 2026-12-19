@@ -70,6 +70,7 @@ class LocalBackground:
         box_size: Tile size ``(ny, nx)`` actually used.
         filter_size: Tile-grid median filter size actually used.
         rms_floor: Lower limit applied to the RMS map (see ``detection.background``).
+        clipped_background: Most of the integer image has RMS below quantization noise.
         warnings: Warnings raised while modelling the background.
     """
 
@@ -80,6 +81,7 @@ class LocalBackground:
     filter_size: int
     rms_floor: float
     warnings: tuple[str, ...] = ()
+    clipped_background: bool = False
 
 
 @dataclass(frozen=True, eq=False)

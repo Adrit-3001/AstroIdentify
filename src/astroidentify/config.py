@@ -108,6 +108,8 @@ class DetectionConfig:
         background_filter_size: Median filter size (in tiles) applied to the tile grid,
             suppressing tiles biased by bright stars or extended objects. 1 disables it.
         background_clip_sigma: Sigma-clipping threshold inside each tile.
+        clipped_rms_floor: Minimum RMS in counts for integer images where most of the
+            background falls below the quantization noise. Defaults to one whole count.
         background_exclude_percentile: Tiles with more than this percentage of masked
             (invalid) pixels are excluded and interpolated over.
         detection_sigma: Detection threshold as a multiple of the local background RMS.
@@ -197,6 +199,7 @@ class DetectionConfig:
     isophote_isolation_fwhm: float = 4.0
 
     overlay_max_labels: int = 100
+    clipped_rms_floor: float = 1.0
 
     def __post_init__(self) -> None:
         positive = {
@@ -206,6 +209,7 @@ class DetectionConfig:
             "fwhm_estimation_sigma": self.fwhm_estimation_sigma,
             "aperture_radius_fwhm": self.aperture_radius_fwhm,
             "background_clip_sigma": self.background_clip_sigma,
+            "clipped_rms_floor": self.clipped_rms_floor,
             "max_abs_roundness": self.max_abs_roundness,
             "max_fwhm_ratio": self.max_fwhm_ratio,
             "isophote_stack_half_width_fwhm": self.isophote_stack_half_width_fwhm,

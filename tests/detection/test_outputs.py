@@ -9,13 +9,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from astroidentify.cli import format_detection_summary
 from astroidentify.config import DetectionConfig
 from astroidentify.detection import detect_sources, save_detection_outputs
 from astroidentify.detection.outputs import CSV_COLUMNS, sources_to_csv
 from astroidentify.detection.overlay import ACCEPTED_COLOR, render_overlay
 from astroidentify.exceptions import OutputError
 from astroidentify.types import ImageFormat
-from tests.detection.synthetic import Star, as_preprocessed, grid_stars, render_field
+from tests.detection.synthetic import Star, as_preprocessed, grid_stars, nearest, render_field
 from tests.detection.test_filtering import _source
 
 SHAPE = (160, 200)
@@ -149,3 +150,34 @@ def test_output_path_is_a_file(result, tmp_path: Path) -> None:
     blocker.write_text("x")
     with pytest.raises(OutputError, match="not a directory"):
         save_detection_outputs(result, blocker)
+
+
+def test_clipped_rgb_rejects_count_speckle(tmp_path: Path) -> None:
+    stars = [Star(x, y, 200, 3) for x, y in [(40, 40), (155, 50), (80, 120)]]
+    data = render_field(SHAPE, background=0, noise=0, stars=stars)
+    rng = np.random.default_rng(42)
+    data += (rng.random(SHAPE) < 0.05) * rng.integers(1, 3, size=SHAPE)
+    rgb = np.repeat(data.round().astype(np.uint8)[:, :, None], 3, axis=2)
+    result = detect_sources(as_preprocessed(rgb, image_format=ImageFormat.PNG, nominal_max=255))
+
+    assert result.diagnostics["n_candidates"] < 10
+    assert len(result.accepted_sources) < 10
+    for star in stars:
+        assert nearest(result.accepted_sources, star.x, star.y)[1] < 0.5
+    paths = save_detection_outputs(result, tmp_path / "clipped")
+    meta = _strict_json(paths.metadata)
+    assert meta["background_model"]["clipped_background"] is True
+    assert meta["background_model"]["rms_floor"] == 1.0
+    assert any("clipped background" in warning for warning in meta["warnings"])
+    assert "clipped background" in format_detection_summary(Path("synthetic.png"), result, paths)
+
+
+def test_noisy_integer_field_ignores_clipped_floor() -> None:
+    data = render_field(SHAPE, stars=[Star(90, 80, 100, 3)]).round().astype(np.uint8)
+    image = as_preprocessed(data)
+    normal = detect_sources(image)
+    higher = detect_sources(image, DetectionConfig(clipped_rms_floor=20.0))
+    assert not normal.background.clipped_background
+    assert len(normal.accepted_sources) > 0
+    np.testing.assert_array_equal(normal.background.rms, higher.background.rms)
+    assert sources_to_csv(normal.accepted_sources) == sources_to_csv(higher.accepted_sources)

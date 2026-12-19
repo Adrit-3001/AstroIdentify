@@ -82,8 +82,9 @@ def test_rms_floor_for_quantized_flat_data() -> None:
     q = quantization_rms("uint8", 3)
     assert q == pytest.approx(1 / np.sqrt(36))
     _, model = _model(np.full((64, 64), 12.0), q=q)
-    assert model.rms_floor == pytest.approx(q)
-    assert np.all(model.rms >= np.float32(q) * 0.999)
+    assert model.clipped_background
+    assert model.rms_floor == 1.0
+    assert np.all(model.rms >= 1.0)
 
 
 def test_no_measurable_noise_is_an_error() -> None:
