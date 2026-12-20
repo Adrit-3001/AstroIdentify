@@ -1,14 +1,12 @@
 import json
-import math
 import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
 from astropy.io import fits
 from astropy.wcs import WCS
-
+from PIL import Image, ImageDraw, ImageFont
 
 IMAGE = Path("data/raw/test_field_07.png")
 WCS_PATH = Path("outputs/test-field-07-catalog/refined_solution.wcs")
@@ -71,10 +69,7 @@ corners = [
 ]
 world = wcs.all_pix2world(corners, 0)
 
-ra_half = max(
-    abs(((ra - ra0 + 180.0) % 360.0) - 180.0)
-    for ra, dec in world
-)
+ra_half = max(abs(((ra - ra0 + 180.0) % 360.0) - 180.0) for ra, dec in world)
 dec_half = max(abs(dec - dec0) for ra, dec in world)
 
 # Small safety margin around the actual image.
@@ -98,10 +93,7 @@ params = {
     "sb-kind": "a",
 }
 
-url = (
-    "https://ssd-api.jpl.nasa.gov/sb_ident.api?"
-    + urllib.parse.urlencode(params)
-)
+url = "https://ssd-api.jpl.nasa.gov/sb_ident.api?" + urllib.parse.urlencode(params)
 
 print("Querying JPL Small-Body Identification API...")
 print(f"Field centre: RA={ra0:.6f}°, Dec={dec0:+.6f}°")
@@ -122,7 +114,7 @@ print(f"\nSmall bodies returned: {len(rows)}")
 
 objects = []
 for row in rows:
-    rec = dict(zip(fields, row))
+    rec = dict(zip(fields, row, strict=False))
     objects.append(rec)
 
     name = rec.get("Object name", "")
@@ -140,7 +132,7 @@ if juno is None:
     raise SystemExit(2)
 
 ra_string = juno["Astrometric RA (hh:mm:ss)"]
-dec_string = juno['Astrometric Dec (dd mm\'ss")']
+dec_string = juno["Astrometric Dec (dd mm'ss\")"]
 
 ra_deg = parse_ra(ra_string)
 dec_deg = parse_dec(dec_string)
@@ -188,9 +180,7 @@ annotated = image.copy()
 draw = ImageDraw.Draw(annotated)
 
 try:
-    font = ImageFont.truetype(
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 26
-    )
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 26)
 except OSError:
     font = ImageFont.load_default()
 
@@ -198,10 +188,10 @@ colour = (255, 0, 255)
 r1, r2 = 12, 38
 lw = 4
 
-draw.line((x-r2, y, x-r1, y), fill=colour, width=lw)
-draw.line((x+r1, y, x+r2, y), fill=colour, width=lw)
-draw.line((x, y-r2, x, y-r1), fill=colour, width=lw)
-draw.line((x, y+r1, x, y+r2), fill=colour, width=lw)
+draw.line((x - r2, y, x - r1, y), fill=colour, width=lw)
+draw.line((x + r1, y, x + r2, y), fill=colour, width=lw)
+draw.line((x, y - r2, x, y - r1), fill=colour, width=lw)
+draw.line((x, y + r1, x, y + r2), fill=colour, width=lw)
 
 label = "3 Juno"
 if mag not in (None, ""):
