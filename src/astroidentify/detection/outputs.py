@@ -170,6 +170,7 @@ def build_detection_metadata(
             "box_size": list(background.box_size),
             "filter_size": background.filter_size,
             "rms_floor": background.rms_floor,
+            "clipped_background": background.clipped_background,
             "background_map": result.diagnostics["background_map"],
             "background_rms_map": result.diagnostics["background_rms_map"],
         },

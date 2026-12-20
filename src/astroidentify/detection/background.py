@@ -100,6 +100,15 @@ def estimate_local_background(
         raise BackgroundEstimationError(
             "background RMS is zero everywhere: the image has no measurable noise"
         )
+    # On integer images with little measurable sky noise, rounding noise alone
+    # can put the detection threshold below a single count in a channel mean.
+    clipped = quantization_rms > 0 and np.mean(rms < quantization_rms) > 0.5
+    if clipped:
+        rms_floor = max(rms_floor, config.clipped_rms_floor)
+        notes.append(
+            "possible clipped background: most pixels have RMS below quantization noise; "
+            f"using an RMS floor of {rms_floor:.4g} counts"
+        )
     floored_fraction = float(np.mean(rms < rms_floor))
     if floored_fraction > 0:
         notes.append(
@@ -120,6 +129,7 @@ def estimate_local_background(
         box_size=box,
         filter_size=filter_size,
         rms_floor=rms_floor,
+        clipped_background=bool(clipped),
         warnings=tuple(notes),
     )
 

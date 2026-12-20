@@ -1233,6 +1233,10 @@ def format_detection_summary(
         f"Metadata: {paths.metadata}",
         f"Background maps: {paths.background_map} , {paths.background_rms}",
     ]
+    if result.background.clipped_background:
+        lines.append(
+            f"Possible clipped background (RMS floor {result.background.rms_floor:.4g} counts)"
+        )
     if result.warnings:
         lines.append(f"Warnings: {len(result.warnings)} (listed in detection_metadata.json)")
     return "\n".join(lines)
