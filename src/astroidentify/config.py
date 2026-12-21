@@ -315,6 +315,13 @@ class AstrometryConfig:
             properties. When set, a scale-constrained attempt runs first; blind attempts
             follow if it fails.
         scale_high_arcsec: Optional upper pixel-scale bound (arcsec/pixel), as above.
+        scale_tolerance: Fractional margin applied around ``scale_bounds`` when verifying
+            plausibility across all attempts (including blind attempts): solutions outside
+            ``[low / (1 + tol), high * (1 + tol)]`` are rejected as ``implausible``.
+        min_matched_stars: Minimum number of solver-matched stars required for a plausible
+            plate solution.
+        min_solver_log_odds: Optional minimum Astrometry.net log-odds required when match
+            statistics include ``solver_log_odds`` (``None`` disables the check).
         keep_temp: Keep the solver working directory (debugging).
         overlay_max_labels: Rank labels drawn on the selection overlay.
     """
@@ -335,6 +342,9 @@ class AstrometryConfig:
     cpulimit_seconds: float = 300.0
     scale_low_arcsec: float | None = None
     scale_high_arcsec: float | None = None
+    scale_tolerance: float = 0.25
+    min_matched_stars: int = 10
+    min_solver_log_odds: float | None = 50.0
     keep_temp: bool = False
 
     overlay_max_labels: int = 30
@@ -372,6 +382,21 @@ class AstrometryConfig:
             )
         if self.overlay_max_labels < 0:
             raise ConfigurationError("overlay_max_labels must be >= 0")
+        if not math.isfinite(self.scale_tolerance) or self.scale_tolerance < 0:
+            raise ConfigurationError(
+                f"scale_tolerance must be finite and >= 0, got {self.scale_tolerance}"
+            )
+        if self.min_matched_stars < 0:
+            raise ConfigurationError(
+                f"min_matched_stars must be >= 0, got {self.min_matched_stars}"
+            )
+        if self.min_solver_log_odds is not None and (
+            not math.isfinite(self.min_solver_log_odds) or self.min_solver_log_odds < 0
+        ):
+            raise ConfigurationError(
+                "min_solver_log_odds must be finite and >= 0, or None, got "
+                f"{self.min_solver_log_odds}"
+            )
 
     @property
     def scale_bounds(self) -> tuple[float, float] | None:

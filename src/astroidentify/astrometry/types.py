@@ -129,6 +129,7 @@ class SolveAttempt:
     status: str = "unsolved"
     timeout_seconds: float | None = None
     tier_mode: str = "sequential"
+    plausibility: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         record = asdict(self)
@@ -259,6 +260,7 @@ class PlateSolution:
     warnings: tuple[str, ...] = ()
     error: str | None = None
     exception: Exception | None = None
+    plausibility: dict[str, Any] | None = None
 
     def raise_for_status(self) -> None:
         """Raise the stored domain error if the field was not solved."""
