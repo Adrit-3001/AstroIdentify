@@ -204,6 +204,51 @@ def test_unsolved_image_shows_detections_only_and_explains_why(tmp_path):
     assert result["sky"] is None
 
 
+def test_implausible_solution_shows_plain_message_and_reasons(tmp_path):
+    dirs = _outputs(tmp_path)
+    _write(
+        dirs["solve"] / "plate_solution.json",
+        {
+            "solved": False,
+            "status": "implausible",
+            "error": "solution rejected by plausibility checks",
+            "plausibility": {
+                "reasons": ["too few matching stars", "unlikely image scale"],
+            },
+        },
+    )
+    outcomes = {"detect": StepOutcome(True), "solve": StepOutcome(False, "implausible")}
+    result, _ = build_result(
+        load_image(_png(tmp_path)), dirs, outcomes, filename="x.png", solve_total_timeout_seconds=45
+    )
+    outcome = result["outcome"]
+    assert outcome["kind"] == "not_solved"
+    assert "possible match" in outcome["message"]
+    assert "too few matching stars" in outcome["detail"]
+    assert "unlikely image scale" in outcome["detail"]
+
+
+def test_too_few_sources_shows_plain_numbers(tmp_path):
+    dirs = _outputs(tmp_path)
+    (dirs["solve"] / "plate_solution.json").unlink(missing_ok=True)
+    outcomes = {
+        "detect": StepOutcome(True),
+        "solve": StepOutcome(
+            False,
+            "only 1 usable sources in tiers ['preferred', 'secondary', 'saturated']; "
+            "at least 10 are needed to plate-solve",
+        ),
+    }
+    result, _ = build_result(
+        load_image(_png(tmp_path)), dirs, outcomes, filename="x.png", solve_total_timeout_seconds=45
+    )
+    outcome = result["outcome"]
+    assert outcome["kind"] == "not_solved"
+    assert "Only 1 star could be measured" in outcome["message"]
+    assert "at least 10 stars are needed" in outcome["message"]
+    assert "usable sources" not in outcome["message"]
+
+
 def test_unconfirmed_sky_position_is_labelled_as_such(tmp_path):
     outcomes = {
         "detect": StepOutcome(True),
