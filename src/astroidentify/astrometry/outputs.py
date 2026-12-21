@@ -199,6 +199,7 @@ def selection_summary(selection: SourceSelection) -> dict[str, Any]:
         "max_sources": selection.max_sources,
         "allowed_tiers": list(selection.allowed_tiers),
         "tier_mode": selection.tier_mode,
+        "rank_by": selection.rank_by,
         "n_selected_by_tier": selection.n_by_tier,
         "n_candidates_by_tier": selection.n_candidates_by_tier,
         "grid_shape_columns_rows": list(selection.grid_shape),

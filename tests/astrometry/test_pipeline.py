@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +53,75 @@ def test_attempt_plan() -> None:
     assert plans[0].pooled and TIER_SATURATED in plans[0].allowed_tiers
     assert TIER_SATURATED not in plans[1].allowed_tiers
     assert TIER_EDGE in plans[2].allowed_tiers and plans[2].max_sources == 200
+
+
+def _clipped_field(detection, count):
+    stars = [s for s in detection.sources if s.accepted and not s.edge]
+    return replace(
+        detection,
+        sources=tuple(
+            replace(
+                s,
+                saturated=i < count,
+                saturated_core_area=i + 1 if i < count else 0,
+                flux=1000.0 - i,
+            )
+            for i, s in enumerate(stars)
+        ),
+    )
+
+
+def test_saturated_core_plan_requires_ten_eligible_stars(detection) -> None:
+    config = AstrometryConfig()
+    field = _clipped_field(detection, 10)
+    plans = plan_attempts(config, field)
+    assert [p.name for p in plans] == ["bright", "saturated_core", "unsaturated", "expanded"]
+    assert plans[1].pooled and plans[1].allowed_tiers == plans[0].allowed_tiers
+    assert plans[1].rank_by == "saturated_core"
+    assert plan_attempts(config, _clipped_field(detection, 9)) == plan_attempts(config)
+    disabled = AstrometryConfig(include_saturated=False)
+    assert plan_attempts(disabled, field) == plan_attempts(disabled)
+    for ineligible in (
+        replace(field.sources[0], edge=True),
+        replace(field.sources[0], accepted=False),
+    ):
+        assert plan_attempts(
+            config, replace(field, sources=(ineligible, *field.sources[1:]))
+        ) == plan_attempts(config)
+
+
+def test_saturated_core_retry_preserves_order_and_flux(
+    detection, fake_solver, index_dir, tmp_path
+) -> None:
+    field = _clipped_field(detection, 10)
+    config = _config(fake_solver("unsolved,solve"), index_dir, keep_temp=True)
+    work = tmp_path / "work"
+    solution = plate_solve(field, config, work_dir=work)
+    assert solution.solved
+    paths = save_astrometry_outputs(solution, field, tmp_path / "out", config)
+    attempts = _strict_json(paths.plate_solution)["attempts"]
+    assert [a["rank_by"] for a in attempts] == ["flux", "saturated_core"]
+    assert "rank_by=saturated_core" in paths.solver_log.read_text()
+    command = attempts[1]["command"]
+    column = command[command.index("--sort-column") + 1]
+    rows = fits.getdata(work / "attempt-2" / "sources.xyls")
+    assert np.all(np.diff(rows[column]) < 0)
+    assert list(rows["FLUX"]) == [s.flux for s in solution.selection.sources]
+
+
+def test_core_retry_skips_an_identical_order(detection, fake_solver, index_dir) -> None:
+    field = _clipped_field(detection, 10)
+    field = replace(
+        field,
+        sources=tuple(
+            replace(s, saturated_core_area=1) if s.saturated else s for s in field.sources
+        ),
+    )
+    solution = plate_solve(field, _config(fake_solver("unsolved,solve"), index_dir))
+    retry = solution.attempts[1]
+    assert retry.skipped_reason == "same inputs as attempt 1"
+    assert retry.rank_by == "saturated_core"
+    assert "rank_by=saturated_core" in solution.solver_log
 
 
 def test_scale_constrained_attempt_runs_first_when_configured() -> None:
