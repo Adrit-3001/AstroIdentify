@@ -315,3 +315,65 @@ def test_match_statistics_without_correspondences() -> None:
     assert stats.n_matched == 0 and stats.median_residual_arcsec is None
     assert stats.match_fraction == 0.0
     assert read_match_file(None) == (None, {})
+
+
+def test_implausible_solution_is_rejected_and_continues(
+    detection, fake_solver, index_dir, solver_calls, tmp_path
+) -> None:
+    from tests.astrometry.fixtures import make_truth_wcs, write_header_file
+
+    # Attempt 1 solves at 9.55"/px (outside 1.4-2.1"/px); attempt 2 solves plausibly at 1.5"/px.
+    bad_truth = write_header_file(make_truth_wcs(scale_arcsec=9.55), tmp_path / "bad.wcs")
+    good_truth = write_header_file(make_truth_wcs(scale_arcsec=1.5), tmp_path / "good.wcs")
+    wrapper = tmp_path / "bin" / "two-stage-solve"
+    wrapper.parent.mkdir(exist_ok=True)
+    inner = fake_solver("solve")
+    wrapper.write_text(
+        f"#!/bin/sh\n"
+        f'args_log="{tmp_path / "solver-args.log"}"\n'
+        f'if [ "$1" = "--version" ]; then exec "{inner}" "$@"; fi\n'
+        f"count=0\n"
+        f'if [ -f "$args_log.stage" ]; then count=$(cat "$args_log.stage"); fi\n'
+        f"count=$((count + 1))\n"
+        f'printf \'%s\' "$count" > "$args_log.stage"\n'
+        f'if [ "$count" -eq 1 ]; then export FAKE_SOLVER_TRUTH="{bad_truth}"; '
+        f'else export FAKE_SOLVER_TRUTH="{good_truth}"; fi\n'
+        f'exec "{inner}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+
+    config = _config(wrapper, index_dir, scale_low_arcsec=1.4, scale_high_arcsec=2.1)
+    solution = plate_solve(detection, config)
+    assert solution.solved and solution.status == "solved"
+    ran = [a for a in solution.attempts if a.status != "skipped"]
+    assert [a.status for a in ran] == ["implausible", "solved"]
+    assert '9.55"/px' in (ran[0].error or "")
+    assert solution.plausibility is not None and solution.plausibility["passed"] is True
+    assert len(solver_calls()) == 2
+
+
+def test_all_implausible_attempts_report_implausible_status_and_json(
+    detection, fake_solver, index_dir, monkeypatch, tmp_path
+) -> None:
+    from tests.astrometry.fixtures import make_truth_wcs, write_header_file
+
+    bad_truth = write_header_file(make_truth_wcs(scale_arcsec=9.55), tmp_path / "bad.wcs")
+    monkeypatch.setenv("FAKE_SOLVER_TRUTH", str(bad_truth))
+    config = _config(fake_solver("solve"), index_dir, scale_low_arcsec=1.4, scale_high_arcsec=2.1)
+
+    solution = plate_solve(detection, config)
+    assert not solution.solved
+    assert solution.status == "implausible"
+    ran = [a for a in solution.attempts if a.status != "skipped"]
+    assert ran and all(a.status == "implausible" for a in ran)
+    assert solution.plausibility is not None and solution.plausibility["passed"] is False
+
+    out = tmp_path / "out"
+    paths = save_astrometry_outputs(solution, detection, out, config)
+    doc = _strict_json(paths.plate_solution)
+    assert doc["solved"] is False
+    assert doc["status"] == "implausible"
+    assert doc["plausibility"]["passed"] is False
+    assert any(not c["passed"] and c["name"] == "scale" for c in doc["plausibility"]["checks"])
+    assert not (out / "solution.wcs").exists()

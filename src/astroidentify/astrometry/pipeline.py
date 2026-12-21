@@ -15,7 +15,7 @@ Scheduling: each attempt runs for at most ``timeout_seconds`` (wall clock) and t
 sequence for at most ``total_timeout_seconds``. A timeout or solver error ends only that
 attempt; the next one still runs while budget remains. Attempts with a source set identical
 to an earlier one are skipped. Every attempt records its own status
-(``solved``/``unsolved``/``timeout``/``solver_error``/``invalid_wcs``/``skipped``/
+(``solved``/``unsolved``/``timeout``/``solver_error``/``invalid_wcs``/``implausible``/``skipped``/
 ``budget_exhausted``). No attempt ever receives a sky position or object name.
 
 Typical use::
@@ -30,7 +30,7 @@ import logging
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from astroidentify.astrometry.diagnostics import (
@@ -38,6 +38,7 @@ from astroidentify.astrometry.diagnostics import (
     read_correspondences,
     read_match_file,
 )
+from astroidentify.astrometry.plausibility import evaluate_plausibility
 from astroidentify.astrometry.selection import select_plate_sources
 from astroidentify.astrometry.solver import (
     BACKEND_NAME,
@@ -81,11 +82,18 @@ STATUS_PREREQUISITES_MISSING = "prerequisites_missing"
 STATUS_TIMEOUT = "timeout"
 STATUS_SOLVER_ERROR = "solver_error"
 STATUS_INVALID_WCS = "invalid_wcs"
+STATUS_IMPLAUSIBLE = "implausible"
 STATUS_SKIPPED = "skipped"
 STATUS_BUDGET_EXHAUSTED = "budget_exhausted"
 
 # Overall status when nothing solved: the most informative attempt outcome wins.
-_FAILURE_PRIORITY = (STATUS_INVALID_WCS, STATUS_TIMEOUT, STATUS_UNSOLVED, STATUS_SOLVER_ERROR)
+_FAILURE_PRIORITY = (
+    STATUS_IMPLAUSIBLE,
+    STATUS_INVALID_WCS,
+    STATUS_TIMEOUT,
+    STATUS_UNSOLVED,
+    STATUS_SOLVER_ERROR,
+)
 # Do not start an attempt with less remaining total budget than this (seconds).
 MIN_ATTEMPT_SECONDS = 5.0
 
@@ -203,6 +211,7 @@ def _run_attempts(
 ) -> PlateSolution:
     seen: dict[tuple, int] = {}
     last_selection = first_selection
+    last_plausibility: dict[str, object] | None = None
     failures: dict[str, AstrometryError] = {}
     for number, plan in enumerate(plans, start=1):
         remaining = config.total_timeout_seconds - (time.monotonic() - started)
@@ -294,15 +303,45 @@ def _run_attempts(
             )
             failures.setdefault(STATUS_INVALID_WCS, exc)
             continue
-        return result
+        report = evaluate_plausibility(result, config)
+        plausibility_data = report.to_dict()
+        if not report.passed:
+            reason = "; ".join(report.reasons)
+            attempts[-1] = replace(
+                attempts[-1],
+                solved=False,
+                status=STATUS_IMPLAUSIBLE,
+                error=reason,
+                plausibility=plausibility_data,
+            )
+            last_plausibility = plausibility_data
+            failures.setdefault(
+                STATUS_IMPLAUSIBLE,
+                AstrometryError(f"attempt {number} ({plan.name}) {reason}"),
+            )
+            continue
+        attempts[-1] = replace(attempts[-1], plausibility=plausibility_data)
+        return replace(result, attempts=tuple(attempts), plausibility=plausibility_data)
 
     status = next((s for s in _FAILURE_PRIORITY if s in failures), STATUS_UNSOLVED)
     summary = ", ".join(f"{a.number}:{a.name}={a.status}" for a in attempts)
     error = failures.get(status) or AstrometryError("no attempt could run")
     exception = type(error)(
-        f"no attempt produced a solution ({summary})", log=getattr(error, "log", None)
+        f"{error}"
+        if status == STATUS_IMPLAUSIBLE
+        else f"no attempt produced a solution ({summary})",
+        log=getattr(error, "log", None),
     )
-    return _unsolved(status, exception, last_selection, attempts, log_parts, started, prerequisites)
+    return _unsolved(
+        status,
+        exception,
+        last_selection,
+        attempts,
+        log_parts,
+        started,
+        prerequisites,
+        plausibility=last_plausibility if status == STATUS_IMPLAUSIBLE else None,
+    )
 
 
 def _solved(
@@ -358,6 +397,7 @@ def _unsolved(
     log_parts: list[str],
     started: float,
     prerequisites: Prerequisites | None = None,
+    plausibility: dict[str, object] | None = None,
 ) -> PlateSolution:
     logger.info("Plate solving %s: %s", status, exc)
     return PlateSolution(
@@ -381,6 +421,7 @@ def _unsolved(
         warnings=selection.warnings,
         error=str(exc),
         exception=exc,
+        plausibility=plausibility,
     )
 
 
