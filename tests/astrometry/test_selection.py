@@ -41,6 +41,34 @@ def _select(sources, *, max_sources=10, min_sources=3, tiers=ALL, grid=(2, 2)):
     )
 
 
+def test_saturated_core_order_and_grid_balance() -> None:
+    stars = [
+        _src(1, 20, 50, 10, saturated=True, saturated_core_area=2),
+        _src(2, 40, 50, 10, saturated=True, saturated_core_area=7),
+        _src(3, 220, 50, 10, saturated=True, saturated_core_area=3),
+        _src(4, 240, 50, 10, saturated=True, saturated_core_area=4),
+        _src(5, 260, 50, 100),
+        _src(6, 270, 50, 200),
+    ]
+
+    def ranked(sources, limit):
+        return select_from_sources(
+            sources,
+            width=W,
+            height=H,
+            max_sources=limit,
+            min_sources=1,
+            allowed_tiers=ALL,
+            grid_shape=(2, 1),
+            pooled=True,
+            rank_by="saturated_core",
+        ).signature()
+
+    assert ranked(stars, 6) == ranked(reversed(stars), 6) == (2, 4, 3, 1, 6, 5)
+    assert ranked(stars, 2) == (2, 4)
+    assert ranked(stars, 1) == (2,)
+
+
 def test_tiers() -> None:
     assert source_tier(_src(1, 50, 50, 10)) == TIER_PREFERRED
     assert source_tier(_src(1, 50, 50, 10, centroid_method="peak_com")) == TIER_SECONDARY

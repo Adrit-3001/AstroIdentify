@@ -7,9 +7,10 @@ The attempt sequence is deterministic and bounded (at most one solver run per at
 1. ``bright``       - unsaturated and saturated non-edge sources pooled by brightness,
    grid-balanced (``max_sources``), blind. Index files hold the brightest stars of each sky
    region, which in processed consumer images are typically saturated;
-2. ``unsaturated``  - unsaturated non-edge sources only, for images whose saturated
+2. ``saturated_core`` - same pool, ranked by clipped core size when at least ten stars saturate;
+3. ``unsaturated``  - unsaturated non-edge sources only, for images whose saturated
    centroids are unreliable, blind;
-3. ``expanded``     - all tiers including edge sources, up to ``expanded_max_sources``.
+4. ``expanded``     - all tiers including edge sources, up to ``expanded_max_sources``.
 
 Scheduling: each attempt runs for at most ``timeout_seconds`` (wall clock) and the whole
 sequence for at most ``total_timeout_seconds``. A timeout or solver error ends only that
@@ -62,7 +63,7 @@ from astroidentify.astrometry.types import (
     SourceSelection,
 )
 from astroidentify.astrometry.wcs import describe_wcs, load_wcs
-from astroidentify.astrometry.xylist import write_xylist
+from astroidentify.astrometry.xylist import FLUX_COLUMN, PRIORITY_COLUMN, write_xylist
 from astroidentify.config import AstrometryConfig
 from astroidentify.detection.types import DetectionResult
 from astroidentify.exceptions import (
@@ -110,9 +111,12 @@ class AttemptPlan:
     mode: str
     pooled: bool
     scale_bounds_arcsec: tuple[float, float] | None = None
+    rank_by: str = "flux"
 
 
-def plan_attempts(config: AstrometryConfig) -> list[AttemptPlan]:
+def plan_attempts(
+    config: AstrometryConfig, detection: DetectionResult | None = None
+) -> list[AttemptPlan]:
     """The deterministic attempt sequence for ``config`` (see module docstring)."""
     bright_tiers = UNSATURATED_TIERS + ((TIER_SATURATED,) if config.include_saturated else ())
     all_tiers = bright_tiers + ((TIER_EDGE,) if config.allow_edge_fallback else ())
@@ -128,8 +132,21 @@ def plan_attempts(config: AstrometryConfig) -> list[AttemptPlan]:
                 scale_bounds_arcsec=config.scale_bounds,
             )
         )
+    plans.append(AttemptPlan("bright", bright_tiers, config.max_sources, MODE_BLIND, pooled=True))
+    if config.include_saturated and detection is not None:
+        clipped = sum(s.accepted and s.saturated and not s.edge for s in detection.sources)
+        if clipped >= 10:
+            plans.append(
+                AttemptPlan(
+                    "saturated_core",
+                    bright_tiers,
+                    config.max_sources,
+                    MODE_BLIND,
+                    pooled=True,
+                    rank_by="saturated_core",
+                )
+            )
     plans += [
-        AttemptPlan("bright", bright_tiers, config.max_sources, MODE_BLIND, pooled=True),
         AttemptPlan("unsaturated", UNSATURATED_TIERS, config.max_sources, MODE_BLIND, pooled=False),
         AttemptPlan("expanded", all_tiers, config.expanded_max_sources, MODE_BLIND, pooled=True),
     ]
@@ -148,6 +165,7 @@ def select_for_plan(
         grid_shape=config.grid_shape,
         grid_cells=config.grid_cells,
         pooled=plan.pooled,
+        rank_by=plan.rank_by,
     )
 
 
@@ -167,7 +185,7 @@ def plate_solve(
     """
     config = config or AstrometryConfig()
     started = time.monotonic()
-    plans = plan_attempts(config)
+    plans = plan_attempts(config, detection)
     first_selection = select_for_plan(detection, plans[0], config)
     height, width = detection.plane.shape
 
@@ -214,6 +232,7 @@ def _run_attempts(
     last_plausibility: dict[str, object] | None = None
     failures: dict[str, AstrometryError] = {}
     for number, plan in enumerate(plans, start=1):
+        log_parts.append(f"# attempt {number}: {plan.name} ({plan.mode}, rank_by={plan.rank_by})\n")
         remaining = config.total_timeout_seconds - (time.monotonic() - started)
         if remaining < MIN_ATTEMPT_SECONDS:
             attempts.append(
@@ -247,15 +266,13 @@ def _run_attempts(
             engine_config=prerequisites.engine_config,
             cpulimit_seconds=min(config.cpulimit_seconds, timeout),
             scale_bounds_arcsec=plan.scale_bounds_arcsec,
+            sort_column=PRIORITY_COLUMN if plan.rank_by == "saturated_core" else FLUX_COLUMN,
         )
         logger.info(
-            "Attempt %d (%s): %d sources, %s, timeout %.0f s",
-            number, plan.name, len(selection), plan.mode, timeout,
+            "Attempt %d (%s): %d sources, %s, rank_by=%s, timeout %.0f s",
+            number, plan.name, len(selection), plan.mode, plan.rank_by, timeout,
         )  # fmt: skip
-        log_parts.append(
-            f"# attempt {number}: {plan.name} ({plan.mode}, {len(selection)} sources, "
-            f"timeout {timeout:.0f} s)\n"
-        )
+        log_parts.append(f"# {len(selection)} sources, timeout {timeout:.0f} s\n")
         try:
             run = run_solver(command, attempt_dir, timeout, version=prerequisites.version)
         except SolverNotFoundError as exc:
@@ -462,6 +479,7 @@ def _attempt(
         status=status,
         timeout_seconds=timeout,
         tier_mode="pooled" if plan.pooled else "sequential",
+        rank_by=plan.rank_by,
     )
 
 
@@ -481,4 +499,5 @@ def _skipped(
         skipped_reason=reason,
         status=status,
         tier_mode="pooled" if plan.pooled else "sequential",
+        rank_by=plan.rank_by,
     )

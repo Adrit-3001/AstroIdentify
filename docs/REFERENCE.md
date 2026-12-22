@@ -537,7 +537,11 @@ Milestone 2 sources, not simply the brightest N:
 - **Spatial balancing:** a grid of about 16 cells shaped to the image aspect (5×3 for 4:3
   images). Sources are taken round-robin, the brightest remaining per cell per round, so the
   list cannot collapse onto the brightest or densest part of the frame.
-- The list is sent **sorted by flux** (rank 1 = brightest), as blind solvers expect.
+- By default the list is sorted by flux. The `saturated_core` retry ranks saturated sources
+  by decreasing clipped core area, then unsaturated sources by flux. Both grid selection
+  and the final order use this ranking, with flux, SNR and position breaking core-area ties.
+  A descending `PRIORITY` column preserves that order in the solver and leaves `FLUX` intact.
+  The solver log and attempt records in `plate_solution.json` identify the ranking as `rank_by`.
 
 ### Attempt sequence and scheduling (bounded, deterministic)
 
@@ -545,13 +549,16 @@ Milestone 2 sources, not simply the brightest N:
    `bright` set with that pixel-scale range (arcsec/pixel, from your telescope/camera, never
    from the target); recorded as `scale-constrained`. Blind attempts follow if it fails;
 1. `bright`: unsaturated + saturated non-edge sources, pooled by brightness, grid-balanced (100);
-2. `unsaturated`: unsaturated non-edge sources only (100), for images whose saturated
+2. `saturated_core`: the same pool and limit as `bright`, ranked by core area. Only scheduled
+   when saturated sources are enabled and at least 10 accepted non-edge sources are saturated,
+   since clipping can flatten the flux differences between bright stars.
+3. `unsaturated`: unsaturated non-edge sources only (100), for images whose saturated
    centroids are unreliable;
-3. `expanded`: all tiers including edge sources, pooled (200).
+4. `expanded`: all tiers including edge sources, pooled (200).
 
 Each attempt gets at most `--timeout` seconds (default 300) and the whole sequence at most
 `--total-timeout` (default 900). A timeout or solver error ends only that attempt; the next one
-still runs while budget remains. Attempts with an identical source set are skipped. Each
+still runs while budget remains. Attempts with the same ordered sources and scale bounds are skipped. Each
 attempt records its own `status` (`solved`, `unsolved`, `timeout`, `solver_error`,
 `invalid_wcs`, `implausible`, `skipped`, `budget_exhausted`), runtime, timeout and exact command in
 `plate_solution.json`, and its full output in `solver.log`. `--exclude-saturated` keeps

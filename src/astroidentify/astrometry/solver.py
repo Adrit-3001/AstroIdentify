@@ -197,6 +197,7 @@ def build_command(
     engine_config: Path,
     cpulimit_seconds: float,
     scale_bounds_arcsec: tuple[float, float] | None = None,
+    sort_column: str = FLUX_COLUMN,
 ) -> list[str]:
     """Build the ``solve-field`` argument list for a source-list solve."""
     paths = output_paths(work_dir)
@@ -207,7 +208,7 @@ def build_command(
         "--height", str(height),
         "--x-column", X_COLUMN,
         "--y-column", Y_COLUMN,
-        "--sort-column", FLUX_COLUMN,  # descending (the default): brightest first
+        "--sort-column", sort_column,  # descending (the default): highest priority first
         "--config", str(engine_config),
         "--dir", str(work_dir.resolve()),
         "--out", OUTPUT_BASE,

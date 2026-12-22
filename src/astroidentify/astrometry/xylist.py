@@ -34,6 +34,7 @@ ASTROMETRY_NET_PIXEL_OFFSET = 1.0
 X_COLUMN = "X"
 Y_COLUMN = "Y"
 FLUX_COLUMN = "FLUX"
+PRIORITY_COLUMN = "PRIORITY"
 ID_COLUMN = "SOURCE_ID"
 
 
@@ -50,8 +51,8 @@ def from_solver_pixels(x: np.ndarray | float, y: np.ndarray | float) -> tuple:
 def write_xylist(selection: SourceSelection, path: Path) -> Path:
     """Write ``selection`` as an Astrometry.net XYLS FITS table.
 
-    Rows are in ``rank`` order (decreasing flux); the solver is also told to sort by the
-    ``FLUX`` column, so the order is intentional either way. ``IMAGEW``/``IMAGEH`` record
+    Rows are in ``rank`` order. Non-flux rankings have a separate descending priority
+    column so the solver can use this order without changing flux. ``IMAGEW``/``IMAGEH`` record
     the image size, as in the solver's own source lists. ``SOURCE_ID`` is a tag column the
     solver ignores, kept for traceability.
     """
@@ -71,6 +72,10 @@ def write_xylist(selection: SourceSelection, path: Path) -> Path:
             ),
         ]
     )
+    if selection.rank_by == "saturated_core":
+        columns.add_col(
+            fits.Column(name=PRIORITY_COLUMN, format="K", array=np.arange(len(ordered), 0, -1))
+        )
     table = fits.BinTableHDU.from_columns(columns)
     table.header["IMAGEW"] = (selection.image_width, "image width in pixels")
     table.header["IMAGEH"] = (selection.image_height, "image height in pixels")

@@ -75,6 +75,7 @@ class SourceSelection:
     n_candidates_by_tier: dict[str, int]
     warnings: tuple[str, ...] = ()
     tier_mode: str = "sequential"
+    rank_by: str = "flux"
 
     def __len__(self) -> int:
         return len(self.sources)
@@ -130,6 +131,7 @@ class SolveAttempt:
     timeout_seconds: float | None = None
     tier_mode: str = "sequential"
     plausibility: dict[str, Any] | None = None
+    rank_by: str = "flux"
 
     def to_dict(self) -> dict[str, Any]:
         record = asdict(self)
