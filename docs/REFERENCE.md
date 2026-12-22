@@ -560,7 +560,7 @@ Each attempt gets at most `--timeout` seconds (default 300) and the whole sequen
 `--total-timeout` (default 900). A timeout or solver error ends only that attempt; the next one
 still runs while budget remains. Attempts with the same ordered sources and scale bounds are skipped. Each
 attempt records its own `status` (`solved`, `unsolved`, `timeout`, `solver_error`,
-`invalid_wcs`, `skipped`, `budget_exhausted`), runtime, timeout and exact command in
+`invalid_wcs`, `implausible`, `skipped`, `budget_exhausted`), runtime, timeout and exact command in
 `plate_solution.json`, and its full output in `solver.log`. `--exclude-saturated` keeps
 saturated stars out of every attempt.
 
@@ -588,8 +588,8 @@ saturated stars out of every attempt.
 outputs/<name>-astrometry/
     selected_sources.csv / .json   the solver source set (canonical coordinates, rank, tier, grid cell)
     source_selection.png           selected sources by tier over all accepted detections, plus the grid
-    plate_solution.json            status, mode, constraints, centre, corners, scale, field size,
-                                   orientation, parity, match statistics, attempts, runtime
+    plate_solution.json            status, mode, constraints, plausibility, centre, corners, scale,
+                                   field size, orientation, parity, match statistics, attempts, runtime
     solver.log                     exact commands, exit status and solver output of every attempt
     solution.wcs                   FITS WCS header (TAN-SIP), only if solved
     wcs_overlay.png                RA/Dec grid, centre marker and coordinates, selected and
@@ -611,9 +611,10 @@ the match fraction, and the solver's own log-odds and verification counts. No pe
 | `timeout` | at least one attempt hit its time limit and none solved (more time may help) | 1 |
 | `solver_error` | every attempt that ran failed inside `solve-field` (see `solver.log`) | 1 |
 | `invalid_wcs` | the solver claimed success but its WCS is missing or malformed | 1 |
+| `implausible` | the solver returned a WCS that failed plausibility checks (`scale`, `min_matched_stars`, `min_solver_log_odds`) | 1 |
 
-The overall status is the most informative attempt outcome (`invalid_wcs`, then `timeout`, then
-`unsolved`, then `solver_error`); per-attempt statuses are always recorded.
+The overall status is the most informative attempt outcome (`implausible`, then `invalid_wcs`, then `timeout`, then
+`unsolved`, then `solver_error`); per-attempt statuses are always recorded. Plausibility thresholds (`scale_tolerance=0.25`, `min_matched_stars=10`, `min_solver_log_odds=50.0`) are configurable on `AstrometryConfig`.
 
 Too few usable sources (fewer than `--min-sources`, default 10) is reported as an error before
 any solver run. Invalid options exit with status 2.

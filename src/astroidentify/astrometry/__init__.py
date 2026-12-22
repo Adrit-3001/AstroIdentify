@@ -5,6 +5,7 @@ Plate solving determines where an image points on the sky. It does not identify 
 
 from astroidentify.astrometry.outputs import AstrometryOutputPaths, save_astrometry_outputs
 from astroidentify.astrometry.pipeline import plan_attempts, plate_solve
+from astroidentify.astrometry.plausibility import check_plausibility, evaluate_plausibility
 from astroidentify.astrometry.selection import select_plate_sources
 from astroidentify.astrometry.types import (
     MODE_BLIND,
@@ -25,7 +26,9 @@ __all__ = [
     "SelectedSource",
     "SourceSelection",
     "WcsGeometry",
+    "check_plausibility",
     "describe_wcs",
+    "evaluate_plausibility",
     "from_solver_pixels",
     "load_wcs",
     "pixel_to_sky",

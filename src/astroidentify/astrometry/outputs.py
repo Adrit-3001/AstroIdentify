@@ -264,6 +264,7 @@ def plate_solution_document(
         "solver_report": solution.solver_report,
         "attempts": [a.to_dict() for a in solution.attempts],
         "solved_attempt": solution.solved_attempt,
+        "plausibility": solution.plausibility,
         "runtime_seconds": solution.runtime_seconds,
         "detection_summary": {
             "n_accepted": detection.diagnostics.get("n_accepted"),

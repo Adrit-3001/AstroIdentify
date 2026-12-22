@@ -74,7 +74,7 @@ def write_xylist(selection: SourceSelection, path: Path) -> Path:
     )
     if selection.rank_by == "saturated_core":
         columns.add_col(
-            fits.Column(name=PRIORITY_COLUMN, format="J", array=np.arange(len(ordered), 0, -1))
+            fits.Column(name=PRIORITY_COLUMN, format="K", array=np.arange(len(ordered), 0, -1))
         )
     table = fits.BinTableHDU.from_columns(columns)
     table.header["IMAGEW"] = (selection.image_width, "image width in pixels")
