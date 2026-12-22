@@ -36,6 +36,14 @@ def server(tmp_path):
     web_root = tmp_path / "site"
     web_root.mkdir()
     (web_root / "index.html").write_text("<!doctype html><title>t</title>")
+    (web_root / "styles.css").write_text("body{}")
+    (web_root / "src").mkdir()
+    (web_root / "src" / "app.js").write_text("export {}")
+    (web_root / "README.md").write_text("dev notes")
+    (web_root / "serve.py").write_text("# dev script")
+    (web_root / "tests").mkdir()
+    (web_root / "tests" / "index.html").write_text("<title>tests</title>")
+    (web_root / "tests" / "motion.test.js").write_text("export {}")
     settings = WebSettings(data_dir=tmp_path / "jobs", web_root=web_root, max_upload_bytes=200_000)
     store_dir = settings.data_dir
 
@@ -222,3 +230,86 @@ def test_view_can_include_undetected_objects(server, tmp_path):
     assert estimated == ["LEDA 1", "Vega"]
     status, headers, _ = _request(f"{server}/api/jobs/{job_id}/annotated.png?undetected=1")
     assert status == 200 and headers["Content-Type"] == "image/png"
+
+
+@pytest.fixture
+def dev_server(tmp_path):
+    web_root = tmp_path / "site"
+    (web_root / "tests").mkdir(parents=True)
+    (web_root / "index.html").write_text("<!doctype html><title>t</title>")
+    (web_root / "styles.css").write_text("body{}")
+    (web_root / "README.md").write_text("dev notes")
+    (web_root / "tests" / "index.html").write_text("<title>tests</title>")
+    (web_root / "tests" / "motion.test.js").write_text("export {}")
+    settings = WebSettings(data_dir=tmp_path / "jobs", web_root=web_root, dev=True)
+    from astroidentify.web.jobs import JobStore
+
+    runner = JobRunner(JobStore(settings.data_dir), settings)
+    app = AppServer(("127.0.0.1", 0), settings, runner=runner)
+    thread = threading.Thread(target=app.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{app.server_address[1]}"
+    app.shutdown()
+    app.server_close()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/README.md",
+        "/serve.py",
+        "/tests/",
+        "/tests/index.html",
+        "/tests/motion.test.js",
+        "/src/",
+        "/src/../README.md",
+    ],
+)
+def test_dev_files_and_listings_are_not_served(server, path):
+    status, _headers, _body = _request(server + path)
+    assert status == 404
+
+
+def test_site_files_are_served(server):
+    for path in ("/", "/index.html", "/styles.css", "/src/app.js"):
+        status, _headers, _body = _request(server + path)
+        assert status == 200, path
+
+
+def test_security_headers_and_caching(server):
+    _s, headers, _b = _request(server + "/")
+    assert "default-src 'self'" in headers["Content-Security-Policy"]
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["Referrer-Policy"] == "no-referrer"
+    assert "camera=()" in headers["Permissions-Policy"]
+    assert headers["Cache-Control"] == "no-cache"
+    _s, headers, _b = _request(server + "/styles.css")
+    assert headers["Cache-Control"] == "public, max-age=3600"
+    _s, headers, _b = _request(server + "/src/app.js")
+    assert headers["Cache-Control"] == "public, max-age=3600"
+    _s, headers, _b = _request(server + "/api/health")
+    assert headers["Cache-Control"] == "no-store"
+    assert "Content-Security-Policy" in headers
+    status, headers, _b = _request(server + "/README.md")
+    assert status == 404
+    assert headers["Cache-Control"] == "no-store"
+    assert "Content-Security-Policy" in headers
+
+
+def test_head_does_not_bypass_allow_list(server):
+    status, _h, body = _request(server + "/README.md", method="HEAD")
+    assert status == 404 and body == b""
+    status, _h, body = _request(server + "/", method="HEAD")
+    assert status == 200 and body == b""
+
+
+def test_dev_mode_serves_tests_but_not_dev_files(dev_server):
+    for path in ("/tests/", "/tests/index.html", "/tests/motion.test.js"):
+        status, headers, _b = _request(dev_server + path)
+        assert status == 200, path
+        assert headers["Cache-Control"] == "no-store"
+    status, _h, _b = _request(dev_server + "/README.md")
+    assert status == 404
+    _s, headers, _b = _request(dev_server + "/styles.css")
+    assert headers["Cache-Control"] == "no-store"

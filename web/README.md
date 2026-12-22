@@ -149,3 +149,7 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The Inter and Instrument Serif Latin subsets come from Fontsource. The SIL Open
 Font License files are in [assets](assets/).
+
+## Serving and security
+
+The server only serves site files (HTML/CSS/JS and assets); developer files such as this README and `serve.py` return 404, as do directory listings. Browser tests under `tests/` are served only with `--dev` (for example `python3 web/serve.py --dev`), which also disables static caching. Responses carry security headers (CSP, nosniff, frame denial, referrer and permissions policies); HTML is `no-cache`, static assets get a short `max-age`, and API responses are `no-store`.

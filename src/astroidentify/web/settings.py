@@ -27,6 +27,8 @@ class WebSettings:
         solve_total_timeout_seconds: Plate-solver limit for all attempts
             (``solve --total-timeout``).
         max_queued_jobs: Uploads refused (HTTP 503) while this many jobs are waiting.
+        dev: Also serve ``web/tests/`` (browser test pages) and disable static
+            caching, for local development. Never enable on a public host.
     """
 
     data_dir: Path = Path("outputs/web-jobs")
@@ -39,6 +41,7 @@ class WebSettings:
     solve_attempt_timeout_seconds: float = 300.0
     solve_total_timeout_seconds: float = 900.0
     max_queued_jobs: int = 10
+    dev: bool = False
 
     @property
     def retention_seconds(self) -> float:
