@@ -87,8 +87,8 @@ SOLVE_FAILURES = {
     "solver_error": "The plate solver failed while working on this image.",
     "invalid_wcs": "The plate solver returned a solution that failed AstroIdentify's checks.",
     "implausible": (
-        "The plate solver found a possible match, but it failed AstroIdentify's checks "
-        "(too few matching stars or an unlikely image scale), so it wasn't used."
+        "The plate solver found a possible match, but it failed AstroIdentify's checks, "
+        "so it wasn't used."
     ),
 }
 
@@ -642,8 +642,11 @@ def _outcome(outcomes, counts, sky, step_dirs, solve_total_timeout_seconds) -> d
         # Too few stars: the solver stopped before running, so there is no
         # plate_solution.json status — only an internal error string. Turn its
         # numbers into a plain-language explanation.
-        few = re.search(r"only\s+(\d+)\s+usable\s+sources.*?at least\s+(\d+)\s+are\s+needed",
-                        str(raw_error), re.I | re.S)
+        few = re.search(
+            r"only\s+(\d+)\s+usable\s+sources.*?at least\s+(\d+)\s+are\s+needed",
+            str(raw_error),
+            re.I | re.S,
+        )
         if few:
             found, needed = int(few.group(1)), int(few.group(2))
             message = (
@@ -658,7 +661,7 @@ def _outcome(outcomes, counts, sky, step_dirs, solve_total_timeout_seconds) -> d
         if status == "implausible":
             reasons = (solution.get("plausibility") or {}).get("reasons") or []
             if reasons:
-                detail = " ".join(str(r) for r in reasons)
+                detail = "; ".join(str(r) for r in reasons)
 
         if status in ("timeout", "budget_exhausted"):
             message += f" (Time limit: {_duration(solve_total_timeout_seconds)} in total.)"
