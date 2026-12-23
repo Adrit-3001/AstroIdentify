@@ -213,7 +213,10 @@ def test_implausible_solution_shows_plain_message_and_reasons(tmp_path):
             "status": "implausible",
             "error": "solution rejected by plausibility checks",
             "plausibility": {
-                "reasons": ["too few matching stars", "unlikely image scale"],
+                "reasons": [
+                    "only 6 stars matched (minimum 10)",
+                    "solver log-odds 20.8 below minimum 30",
+                ],
             },
         },
     )
@@ -224,8 +227,9 @@ def test_implausible_solution_shows_plain_message_and_reasons(tmp_path):
     outcome = result["outcome"]
     assert outcome["kind"] == "not_solved"
     assert "possible match" in outcome["message"]
-    assert "too few matching stars" in outcome["detail"]
-    assert "unlikely image scale" in outcome["detail"]
+    assert outcome["detail"] == (
+        "only 6 stars matched (minimum 10); solver log-odds 20.8 below minimum 30"
+    )
 
 
 def test_too_few_sources_shows_plain_numbers(tmp_path):
