@@ -35,6 +35,7 @@ import csv
 import itertools
 import json
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,10 @@ SOLVE_FAILURES = {
     ),
     "solver_error": "The plate solver failed while working on this image.",
     "invalid_wcs": "The plate solver returned a solution that failed AstroIdentify's checks.",
+    "implausible": (
+        "The plate solver found a possible match, but it failed AstroIdentify's checks, "
+        "so it wasn't used."
+    ),
 }
 
 
@@ -630,7 +635,34 @@ def _outcome(outcomes, counts, sky, step_dirs, solve_total_timeout_seconds) -> d
     if failed("solve"):
         solution = _read_json(step_dirs["solve"] / "plate_solution.json") or {}
         status = solution.get("status")
+        raw_error = solution.get("error") or error("solve") or ""
         message = SOLVE_FAILURES.get(status) or "Plate solving didn't succeed for this image."
+        detail = friendly_error(raw_error)
+
+        # Too few stars: the solver stopped before running, so there is no
+        # plate_solution.json status — only an internal error string. Turn its
+        # numbers into a plain-language explanation.
+        few = re.search(
+            r"only\s+(\d+)\s+usable\s+sources.*?at least\s+(\d+)\s+are\s+needed",
+            str(raw_error),
+            re.I | re.S,
+        )
+        if few:
+            found, needed = int(few.group(1)), int(few.group(2))
+            message = (
+                f"Only {_plural(found, 'star')} could be measured in this image; at least "
+                f"{_plural(needed, 'star')} are needed to work out where it points. Longer "
+                "exposures or a wider field help."
+            )
+            detail = None
+
+        # An implausible solution carries the checks that failed; show them as
+        # the detail instead of the raw internal text.
+        if status == "implausible":
+            reasons = (solution.get("plausibility") or {}).get("reasons") or []
+            if reasons:
+                detail = "; ".join(str(r) for r in reasons)
+
         if status in ("timeout", "budget_exhausted"):
             message += f" (Time limit: {_duration(solve_total_timeout_seconds)} in total.)"
         return {
@@ -639,7 +671,7 @@ def _outcome(outcomes, counts, sky, step_dirs, solve_total_timeout_seconds) -> d
             "message": message,
             "markers": f"The markers show {points} found in the image. Without knowing where "
             "the image points, none of them can be named.",
-            "detail": friendly_error(solution.get("error") or error("solve")),
+            "detail": detail,
         }
     where = "AstroIdentify worked out where this image points"
     if failed("catalog-match"):
