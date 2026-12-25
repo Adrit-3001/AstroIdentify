@@ -391,6 +391,9 @@ body {
 .is-opening [data-reveal] { opacity: 0; pointer-events: none; }
 .is-opening .orbit-control { display: none; }
 .is-opening .controls { visibility: hidden; }
+/* A fresh visit autoplays the intro: keep the hero text hidden until it starts. */
+.intro-autoplay .hero [data-reveal] { opacity: 0; }
+.intro-autoplay .hero .controls { visibility: hidden; }
 
 /* Follow the image from upload to the annotated view. */
 .how {

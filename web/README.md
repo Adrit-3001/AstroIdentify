@@ -20,6 +20,9 @@ Open <http://127.0.0.1:8765/>. Use the project virtual environment for the uploa
   Each object stays on view for nine seconds before the next transition. Pause motion stops the cycle.
   The arrow buttons switch between the Pinwheel Galaxy, Orion Nebula, and Hercules
   Cluster. With a gallery button focused, use Left and Right to change objects.
+- **The intro plays once on a fresh visit** (a link, a typed URL, or a new tab). A reload or
+  back/forward opens directly on the gallery, as do `?nointro`, `?t=`, a `#section` link,
+  and reduced motion.
 - **Play intro** follows the comet through Orion dust to the currently selected object.
   The flight takes about nine seconds. **Skip intro** or Escape returns to the gallery.
   **Analyze an image** opens the existing upload workspace.

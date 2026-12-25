@@ -10,8 +10,21 @@
     <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/serif.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
-    <script>document.documentElement.classList.add('sky-loading');</script>
-    <script type="module" onerror="document.documentElement.classList.remove('sky-loading')" src="src/main.js"></script>
+    <script>
+      document.documentElement.classList.add('sky-loading');
+      // Play the comet intro on a fresh visit (link, typed URL, new tab), not on reload or
+      // back/forward. Decided before first paint so the hero text never flashes first.
+      (function () {
+        var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        var q = new URLSearchParams(location.search);
+        if (nav && nav.type === 'navigate' && !location.hash
+            && !q.has('nointro') && !q.has('reduced') && !q.has('t')
+            && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.classList.add('intro-autoplay');
+        }
+      })();
+    </script>
+    <script type="module" onerror="document.documentElement.classList.remove('sky-loading', 'intro-autoplay')" src="src/main.js"></script>
   </head>
   <body class="landing">
     <main>
