@@ -31,6 +31,20 @@ Open <http://127.0.0.1:8765/>. Use the project virtual environment for the uploa
 
 ## Debug and test
 
+To run the same headless motion tests as CI, install the browser once in a Python
+virtual environment from the repository root:
+
+```sh
+python -m pip install playwright==1.62.0
+python -m playwright install chromium
+```
+
+Run `python scripts/run_web_tests.py` with port 8765 free. The runner starts
+and stops the static server, prints the page output and exits unsuccessfully on
+failure or timeout. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The suite checks motion and layout logic in a browser. It does not render the
+WebGL sky or compare fallback images.
+
 | Parameter | Effect |
 | --- | --- |
 | `?t=1.0` | Freeze the optional flight one second into the comet intro |
