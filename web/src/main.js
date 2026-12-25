@@ -1,4 +1,8 @@
-/** The landing page opens directly on the gallery. Play intro runs the full comet flight. */
+/**
+ * A fresh visit (link, typed URL, new tab) plays the comet intro once; a reload or back/forward
+ * opens directly on the gallery. Play intro replays the full comet flight at any time.
+ * index.html decides which before first paint and marks it with html.intro-autoplay.
+ */
 import { createCamera } from './camera.js';
 import { LANDING_CONFIG as config } from './config.js';
 import { setupControls, setupSound } from './content/controls.js';
@@ -12,6 +16,8 @@ import { createTimeline } from './timeline.js';
 const params = new URLSearchParams(location.search);
 const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const frozenTime = params.has('t') ? Number(params.get('t')) : null;
+const autoplayRequested = document.documentElement.classList.contains('intro-autoplay');
+const clearAutoplay = () => document.documentElement.classList.remove('intro-autoplay');
 
 function pickQuality() {
   const { mobile, desktop } = config.quality;
@@ -19,6 +25,15 @@ function pickQuality() {
 }
 
 async function start() {
+  try {
+    await setup();
+  } catch (error) {
+    clearAutoplay();
+    throw error;
+  }
+}
+
+async function setup() {
   const reduced = reducedQuery.matches || params.has('reduced');
   document.documentElement.toggleAttribute('data-still', reduced);
   const introEnabled = config.cometIntro.enabled && !reduced && !params.has('nointro');
@@ -68,6 +83,7 @@ async function start() {
     renderer.loadTexture(0, gallery.images[0]);
   } catch (error) {
     document.documentElement.classList.remove('sky-loading');
+    clearAutoplay();
     console.warn('[AstroIdentify] Using still imagery:', error);
     renderer = null;
     return;
@@ -276,7 +292,11 @@ async function start() {
     playFlight();
     state.time = frozenTime;
     document.fonts.ready.then(applyLayout);
+  } else if (introEnabled && autoplayRequested && frozenTime === null) {
+    playFlight();
+    document.fonts.ready.then(applyLayout);
   }
+  clearAutoplay();
   requestFrame();
 }
 
