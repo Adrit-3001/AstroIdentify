@@ -21,7 +21,13 @@ export function setupControls(objects, select) {
   async function loadImage(index) {
     if (!images[index]) {
       const image = new Image();
-      image.src = 'assets/' + objects[index].id.toLowerCase() + '.webp';
+      const { id, smallImage } = objects[index];
+      const src = 'assets/' + id.toLowerCase() + '.webp';
+      if (smallImage) {
+        image.sizes = 'min(88vw, 145vh)';
+        image.srcset = `assets/${smallImage.file} ${smallImage.width}w, ${src} ${smallImage.fullWidth}w`;
+      }
+      image.src = src;
       images[index] = image;
     }
     const image = images[index];

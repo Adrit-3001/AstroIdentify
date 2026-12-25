@@ -1298,6 +1298,7 @@ ASTROIDENTIFY_LIVE_SIMBAD=1 pytest tests/objects/test_live_simbad.py
 `python3 web/serve.py` and open <http://127.0.0.1:8765/>. The interactive sky uses
 local Hubble images and illustrative motion. Select **Play intro** for the optional
 comet flight or **Analyze an image** to go straight to the upload workspace.
+Unknown addresses get `web/404.html`; unknown API paths still answer in JSON.
 See [web/README.md](../web/README.md) for controls, credits, and tuning.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.

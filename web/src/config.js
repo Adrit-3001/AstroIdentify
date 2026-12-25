@@ -293,11 +293,15 @@ export const LANDING_CONFIG = {
     spikeStrength: 0.4,
   },
 
-  /** Exhibition views. Tilt and rotation are artistic camera angles, in degrees. */
+  /**
+   * Exhibition views. Tilt and rotation are artistic camera angles, in degrees.
+   * M42 has no smallImage: its shaders read fixed mipmap levels, so a smaller texture looks blurrier.
+   */
   objects: [
     { id: 'M101', name: 'Pinwheel Galaxy', constellation: 'Ursa Major', angle: -28, tilt: 58 },
     { id: 'M42', name: 'Orion Nebula', constellation: 'Orion', angle: -12, tilt: 8 },
-    { id: 'M13', name: 'Hercules Cluster', constellation: 'Hercules', angle: 20, tilt: 0 },
+    { id: 'M13', name: 'Hercules Cluster', constellation: 'Hercules', angle: 20, tilt: 0,
+      smallImage: { file: 'm13-1080.webp', width: 1080, fullWidth: 1280 } },
   ],
   orbit: {
     dwellSeconds: 9,

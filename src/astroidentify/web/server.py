@@ -17,7 +17,8 @@ the N brightest), ``label=NAME`` (repeatable: name these particular objects too)
 ``undetected=1`` (also name what the image doesn't show, at its estimated position). The
 preview and the PNG for the same options are made from the same marker list.
 
-Everything else is served from the static site directory. Standard library only.
+Everything else is served from the static site directory; unknown pages get its ``404.html``.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -96,6 +97,19 @@ class Handler(SimpleHTTPRequestHandler):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        # Static files only: API errors go through _error and stay JSON.
+        page = Path(self.directory) / "404.html"
+        if code != HTTPStatus.NOT_FOUND or not page.is_file():
+            return super().send_error(code, message, explain)
+        body = page.read_bytes()
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if self.command != "HEAD":

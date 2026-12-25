@@ -630,3 +630,79 @@ html[data-still] { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) {
   .landing *, .landing *::before, .landing *::after { animation: none !important; transition: none !important; }
 }
+
+/* 404.html */
+.lost {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  padding: max(3.8svh, 24px, env(safe-area-inset-top)) var(--inset) max(2.6svh, 18px, env(safe-area-inset-bottom));
+}
+.lost .brand { justify-self: start; }
+.lost__sky, .lost__sky > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lost__sky { z-index: -1; }
+.lost__sky img { object-fit: cover; object-position: 50% 42%; filter: brightness(.95) contrast(1.15) saturate(1.3); }
+.lost__sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #05060d 4%, #05060de0 34%, #05060d26 60%, #05060d73),
+    linear-gradient(90deg, #05060da6, transparent 55%);
+}
+.landing .lost__sky svg { fill: none; stroke: #fff; stroke-width: 1.5; }
+.landing .lost__sky .grid { stroke: #c7cbff; stroke-width: 1; opacity: .17; }
+.lost__sky .dust--mid { stroke-width: 2.6; }
+.lost__sky .dust--big { stroke-width: 4.4; }
+.landing svg.lost__figure {
+  align-self: center;
+  justify-self: end;
+  width: min(100%, 112svh, 1100px);
+  max-height: 56svh;
+  overflow: visible;
+  fill: #fff;
+  stroke: none;
+}
+.lost__figure .line {
+  fill: none;
+  stroke: #dcdaff;
+  stroke-width: 2.6;
+  stroke-dasharray: 1;
+  animation: lost-draw 1.1s ease-in-out both;
+}
+.lost__figure .glow { fill: url(#glow); }
+.lost__figure .spike { stroke: #fff; stroke-width: 1.1; opacity: .75; }
+.lost__figure .stars { animation: lost-stars .7s ease both; }
+.lost__figure .stars--2 { animation-delay: .25s; }
+.lost__figure .stars--3 { animation-delay: .5s; }
+.lost__figure .line--1 { animation-delay: .35s; }
+.lost__figure .line--2 { animation-delay: .6s; }
+.lost__figure .line--3 { animation-delay: .85s; }
+@keyframes lost-draw { from { stroke-dashoffset: 1; } }
+@keyframes lost-stars { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lost__figure * { animation: none !important; }
+}
+.landing .lost h1 { font-size: clamp(2.7rem, min(5.6vw, 9svh), 5.6rem); }
+.landing .lost h1 em { white-space: nowrap; }
+.lost p { margin: 1.1em 0 0; color: #dcdce8; font-size: 1.1rem; }
+.lost .hero__actions { flex-wrap: wrap; margin-top: clamp(18px, 3svh, 34px); }
+.landing .lost__link { padding-block: 12px; text-decoration: underline; text-underline-offset: .3em; }
+.lost__credit { justify-self: end; margin-top: 16px; color: var(--text-muted); font-size: .72rem; line-height: 1.45; }
+.landing .lost__credit a { text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 780px) { .lost__credit { justify-self: start; } }
+/* Short screens: the text sits over the bright part of the photo. */
+@media (max-height: 640px) {
+  .lost__text { position: relative; }
+  .lost__text::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -50px calc(-1 * var(--inset)) -50vh;
+    background: linear-gradient(transparent, #05060de0 50px);
+  }
+}
