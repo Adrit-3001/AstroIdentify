@@ -17,7 +17,9 @@ the N brightest), ``label=NAME`` (repeatable: name these particular objects too)
 ``undetected=1`` (also name what the image doesn't show, at its estimated position). The
 preview and the PNG for the same options are made from the same marker list.
 
-Everything else is served from the static site directory. Standard library only.
+Everything else is served from the static site directory, through an
+allow-list (site files only; developer files and tests/ are 404, the
+latter unless dev mode is on). Standard library only.
 """
 
 from __future__ import annotations
@@ -57,6 +59,71 @@ logger = logging.getLogger(__name__)
 _JOB_PATH = re.compile(r"^/api/jobs/([0-9a-f]{32})(?:/(original\.png|annotated\.png|view))?$")
 _VIEW_PARAMS = ("types", "brightest", "label", "undetected")
 
+# The site is same-origin only. 'unsafe-inline' is needed for the inline
+# theme script and its onerror fallback in index.html (and inline styles
+# on the dev test page); everything else is locked to 'self'.
+_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    "connect-src 'self'; font-src 'self' data:; object-src 'none'; "
+    "base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+)
+_SECURITY_HEADERS = (
+    ("Content-Security-Policy", _CONTENT_SECURITY_POLICY),
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+)
+_ASSET_SUFFIXES = {
+    ".css",
+    ".js",
+    ".json",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".webp",
+    ".avif",
+    ".ico",
+    ".woff",
+    ".woff2",
+}
+
+
+def _is_site_file(rel: Path, *, dev: bool) -> bool:
+    """Allow-list: only files the site itself needs are ever served.
+
+    Developer files in the web root (README.md, serve.py, ...) and the
+    browser tests under tests/ stay private; tests/ is served only in
+    dev mode. Directory listings are never served (see _serve_static).
+    """
+    parts = rel.parts
+    if not parts or any(part.startswith(".") for part in parts):
+        return False
+    suffix = rel.suffix.lower()
+    if dev and parts[0] == "tests":
+        return suffix in {".html", ".js", ".css"}
+    if len(parts) == 1:
+        return (
+            suffix in {".html", ".css", ".ico", ".png", ".svg", ".webmanifest"}
+            or rel.name == "robots.txt"
+        )
+    if parts[0] == "src":
+        return suffix in {".js", ".css", ".json"}
+    if parts[0] in {"assets", "images", "img", "fonts"}:
+        return suffix in _ASSET_SUFFIXES
+    return False
+
+
+def _static_cache_control(rel: Path, *, dev: bool) -> str:
+    if dev:
+        return "no-store"
+    if rel.suffix.lower() == ".html":
+        return "no-cache"
+    return "public, max-age=3600"
+
 
 class AppServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -79,11 +146,38 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ----------------------------------------------------------------- plumbing
 
+    _cache_control = "no-store"
+
     def end_headers(self) -> None:
-        # Always fresh: avoids a browser mixing old and new versions of the site's files.
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        # API responses and dev files are never stored; static site
+        # assets get a short cache (see _static_cache_control).
+        self.send_header("Cache-Control", self._cache_control)
+        for name, value in _SECURITY_HEADERS:
+            self.send_header(name, value)
         super().end_headers()
+
+    def _serve_static(self, *, head_only: bool = False) -> None:
+        settings = self.server.settings
+        rel = Path(unquote(urlsplit(self.path).path).lstrip("/"))
+        if str(rel) in ("", "."):
+            rel = Path("index.html")
+        root = settings.web_root.resolve()
+        candidate = (root / rel).resolve()
+        if candidate.is_dir():
+            candidate = candidate / "index.html"
+            rel = rel / "index.html"
+        if (
+            not candidate.is_relative_to(root)
+            or not candidate.is_file()
+            or not _is_site_file(rel, dev=settings.dev)
+        ):
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+            return
+        self._cache_control = _static_cache_control(rel, dev=settings.dev)
+        if head_only:
+            return super().do_HEAD()
+        else:
+            return super().do_GET()
 
     def log_request(self, code="-", size="-") -> None:
         # Status polling would flood the log; keep uploads, errors and page loads.
@@ -121,12 +215,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._status(job_id)
         if url.path.startswith("/api/"):
             return self._error(HTTPStatus.NOT_FOUND, "Unknown API endpoint.")
-        return super().do_GET()
+        return self._serve_static()
 
     def do_HEAD(self) -> None:
         if urlsplit(self.path).path.startswith("/api/"):
-            return self.do_GET()
-        return super().do_HEAD()
+            return self._error(HTTPStatus.NOT_FOUND, "Unknown API endpoint.")
+        return self._serve_static(head_only=True)
 
     def do_POST(self) -> None:
         if urlsplit(self.path).path != "/api/jobs":

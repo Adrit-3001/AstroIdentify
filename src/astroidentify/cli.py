@@ -599,6 +599,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="plate-solver limit for all attempts, seconds (default %(default)g)",
     )
     serve_parser.add_argument(
+        "--dev",
+        action="store_true",
+        help="also serve web/tests/ and disable static caching (local development)",
+    )
+    serve_parser.add_argument(
         "--job-timeout",
         type=float,
         default=web.job_timeout_seconds,
@@ -973,6 +978,7 @@ def _run_serve(args: argparse.Namespace) -> int:
         max_upload_bytes=int(args.max_upload_mb * 1024 * 1024),
         retention_hours=args.retention_hours,
         job_timeout_seconds=args.job_timeout,
+        dev=args.dev,
         solve_attempt_timeout_seconds=args.solve_timeout,
         solve_total_timeout_seconds=args.solve_total_timeout,
     )
