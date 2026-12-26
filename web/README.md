@@ -123,6 +123,8 @@ Keys far apart in space but close in time make the comet fast.
 ```text
 web/
   index.html            page content (accessible HTML above the canvas)
+  404.html              page for unknown addresses; its paths start at the site root
+  robots.txt            keeps crawlers out of /api/
   styles.css            page layout and typography
   assets/               locally hosted WebP images, brand mark, fonts and licenses
   src/config.js         scene and motion settings
@@ -163,6 +165,15 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team
 - [Hercules Cluster](https://esahubble.org/images/opo0840a/) — NASA, ESA, and the Hubble
   Heritage Team (STScI/AURA)
+
+The files with a width in their name (`m101-1200.webp`, `m101-1600.webp`, `m13-1080.webp`,
+`m42-720.webp`) are smaller copies of the same images, chosen by the browser with `srcset`.
+The link preview `share.jpg` (1200×630) uses the Pinwheel Galaxy image and carries its credit.
+`apple-touch-icon.png` is `mark.svg` on the page background. `404.html` shows the Orion Nebula image,
+with its credit, behind a constellation drawn for the page.
+
+**Before publishing:** some apps only show link previews with full addresses. Set the site's
+address in the block marked `SITE URL` in the head of `index.html` and `analyze.html`.
 
 The Inter and Instrument Serif Latin subsets come from Fontsource. The SIL Open
 Font License files are in [assets](assets/).

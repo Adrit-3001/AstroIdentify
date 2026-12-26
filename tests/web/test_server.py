@@ -132,6 +132,22 @@ def test_static_site_is_served(server):
     assert status == 200 and b"<title>t</title>" in body
 
 
+def test_unknown_pages_get_the_site_404_but_the_api_stays_json(server, tmp_path):
+    status, headers, body = _request(f"{server}/nope")  # no 404.html: the standard error page
+    assert status == 404 and b"Lost" not in body
+    page = b"<!doctype html><title>Lost</title>"
+    (tmp_path / "site" / "404.html").write_bytes(page)
+    for path in ("/nope", "/some/deep/path.html"):
+        status, headers, body = _request(server + path)
+        assert status == 404 and body == page
+        assert headers["Content-Type"] == "text/html; charset=utf-8"
+        assert headers["Cache-Control"] == "no-store"
+    status, headers, body = _request(f"{server}/nope", method="HEAD")
+    assert status == 404 and body == b"" and headers["Content-Length"] == str(len(page))
+    status, headers, body = _request(f"{server}/api/nothing")
+    assert status == 404 and json.loads(body)["error"]
+
+
 def _finished_job(tmp_path, *, with_analysis=True) -> str:
     """A finished job made from the synthetic pipeline outputs, as the worker leaves it."""
     import uuid

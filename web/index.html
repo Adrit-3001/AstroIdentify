@@ -7,6 +7,21 @@
     <meta name="description" content="Identify the stars, galaxies, nebulae and clusters in a telescope image and download an annotated copy. No sky coordinates needed." />
     <meta name="theme-color" content="#05060c" />
     <link rel="icon" href="assets/mark.svg" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <!-- Link previews. SITE URL: some apps only accept full addresses. When the domain is chosen,
+         put it in front of the image path below and uncomment the next two lines.
+    <link rel="canonical" href="https://EXAMPLE.org/" />
+    <meta property="og:url" content="https://EXAMPLE.org/" />
+    -->
+    <meta property="og:image" content="assets/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Pinwheel Galaxy beside the words: Decode the night sky" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="AstroIdentify" />
+    <meta property="og:title" content="AstroIdentify · Telescope image analysis" />
+    <meta property="og:description" content="Identify the stars, galaxies, nebulae and clusters in a telescope image and download an annotated copy. No sky coordinates needed." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/serif.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
@@ -30,7 +45,9 @@
     <main>
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="scene" aria-hidden="true">
-          <img class="poster" src="assets/m101.webp" alt="" fetchpriority="high" />
+          <img class="poster" src="assets/m101.webp"
+            srcset="assets/m101-1200.webp 1200w, assets/m101-1600.webp 1600w, assets/m101.webp 2400w"
+            sizes="min(88vw, 145vh)" alt="" fetchpriority="high" />
           <canvas id="sky"></canvas>
           <div class="quiet-zone"></div>
           <div class="vignette"></div>
@@ -156,7 +173,8 @@
           </div>
           <figure class="example">
             <div class="frame">
-              <img src="assets/m42.webp" alt="Hubble view of the Orion Nebula, with M43 above and to its left" width="1280" height="1280" loading="lazy" />
+              <img src="assets/m42.webp" srcset="assets/m42-720.webp 720w, assets/m42.webp 1280w"
+                sizes="(max-width: 850px) min(90vw, 540px), 45vw" alt="Hubble view of the Orion Nebula, with M43 above and to its left" width="1280" height="1280" loading="lazy" />
               <span class="marker m42">M42</span>
               <span class="marker m43">M43</span>
               <span class="corners" aria-hidden="true"></span>
