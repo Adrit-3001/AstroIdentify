@@ -136,3 +136,45 @@ def test_offline_configuration_rules() -> None:
         ObjectConfig(offline=True)  # needs a cache directory
     with pytest.raises(ConfigurationError):
         ObjectConfig(offline=True, refresh_cache=True, cache_dir="x")
+
+
+def test_mirrors_are_tried_in_order_and_recorded(tmp_path) -> None:
+    calls = []
+
+    def fetch(url, params, timeout):
+        calls.append(url)
+        if "mirror-b" not in url:
+            raise CatalogTimeoutError("down")
+        return simbad_votable(_rows())
+
+    config = ObjectConfig(
+        tap_url="https://main/tap",
+        mirror_urls=("https://mirror-a/tap", "https://mirror-b/tap"),
+        cache_dir=str(tmp_path),
+    )
+    live = SimbadProvider(config, fetch=fetch).query(region())
+    assert calls == [f"https://{h}/tap/sync" for h in ("main", "mirror-a", "mirror-b")]
+    assert live.service_url == "https://mirror-b/tap" and "mirror-b" in live.warnings[0]
+    cached = SimbadProvider(config, fetch=fetch).query(region())
+    assert cached.origin == "cache" and cached.service_url == live.service_url
+    assert cached.warnings == live.warnings and len(calls) == 3
+
+
+def test_main_server_is_enough_and_its_error_is_the_one_reported() -> None:
+    fetch = RecordingFetch(simbad_votable(_rows()))
+    result = SimbadProvider(fetch=fetch).query(region())
+    assert len(fetch.calls) == 1 and not result.warnings
+    assert result.service_url == ObjectConfig().tap_url
+
+    def down(url, params, timeout):
+        raise CatalogQueryError(f"no answer from {url}")
+
+    with pytest.raises(CatalogQueryError, match=r"simbad\.cds"):
+        SimbadProvider(fetch=down).query(region())
+
+
+def test_truncation_does_not_fall_back() -> None:
+    fetch = RecordingFetch(simbad_votable(_rows(), status="OVERFLOW"))
+    with pytest.raises(CatalogTruncatedError):
+        SimbadProvider(fetch=fetch).query(region())
+    assert len(fetch.calls) == 1

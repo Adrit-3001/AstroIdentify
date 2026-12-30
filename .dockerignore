@@ -1,0 +1,12 @@
+# Only what the image needs is sent to the Docker build.
+*
+!pyproject.toml
+!README.md
+!src
+!web
+!deploy
+web/tests
+web/README.md
+web/serve.py
+**/__pycache__
+**/*.egg-info

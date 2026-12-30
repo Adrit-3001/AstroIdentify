@@ -44,6 +44,7 @@ body.ws {
   text-decoration: none;
   font-size: 0.95rem;
 }
+.ws-nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .ws-nav a:hover { color: var(--text); }
 .ws-brand:focus-visible,
 .ws-nav a:focus-visible {
@@ -79,6 +80,20 @@ body.ws {
   font-size: 0.9rem;
   max-width: 48em;
 }
+
+.ws-note a { color: inherit; }
+
+/* ---- Text pages (privacy.html) ---- */
+
+.prose { max-width: 46rem; color: var(--text-muted); line-height: 1.6; }
+.prose .ws-title { color: var(--text); }
+.prose h2 { margin: 2.2rem 0 0.6rem; color: var(--text); font-size: 1.35rem; font-weight: 600; }
+.prose h3 { margin: 1.4rem 0 0.4rem; color: var(--text); font-size: 1.02rem; font-weight: 600; }
+.prose p, .prose ul { margin: 0 0 0.8rem; }
+.prose ul { padding-left: 1.2rem; }
+.prose li { margin-bottom: 0.45rem; }
+.prose blockquote { margin: 0 0 0.6rem; padding-left: 1rem; border-left: 2px solid var(--line); }
+.prose a { color: var(--text); overflow-wrap: anywhere; }
 
 /* ---- Buttons ---- */
 

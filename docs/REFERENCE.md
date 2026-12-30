@@ -48,6 +48,20 @@ the same marker list as the preview.
   at start-up and hourly. Jobs interrupted by a server restart are marked failed.
 - **Limits:** solver 300 s per attempt / 900 s total (`--solve-timeout`,
   `--solve-total-timeout`); a whole job is stopped after 30 min (`--job-timeout`).
+- **Per visitor:** 2 unfinished jobs (`--max-jobs-per-client`) and 20 uploads per hour
+  (`--uploads-per-hour`); more get HTTP 429. A visitor is a network address (a /64 for IPv6).
+  Behind a reverse proxy, set `--trusted-proxy` to the proxy's address or network; only then
+  is `X-Forwarded-For` used. Connections with no progress for 60 s are closed
+  (`--request-timeout`). Uploads get HTTP 503 when 10 jobs are in the queue
+  (`--max-queued-jobs`) or the data disk has less than 1 GB free.
+- **Settings:** every `serve` option can come from the environment: `--data-dir` is
+  `ASTROIDENTIFY_DATA_DIR`, and so on. An option wins over the variable, and an invalid value
+  stops the server with exit status 2. After a normal (non-editable) install, set `--web-root`
+  to a copy of `web/`.
+- **Health:** `GET /healthz` answers 200 when the solver, index files, data directory and disk
+  space are all fine, else 503, with JSON saying which one isn't.
+- **Logs** never contain visitors' addresses or file names.
+- **Public deployment:** see [DEPLOY.md](DEPLOY.md).
 - **Names:** an object is named on the image only when the identification step placed it
   there and the evidence step found image support (strong/moderate/weak); all identified
   objects are marked and listed. Stars are named only when Gaia-matched and named in SIMBAD.
@@ -907,6 +921,11 @@ refined, and which artifact it came from. Every saved product that records an im
 must match the input image.
 
 **Catalogue: SIMBAD (requires network or a cache).**
+- **Retries.** Temporary failures of SIMBAD or the Gaia archive (HTTP 429/5xx, lost connections)
+  are retried after 2, 6 and 15 s. Timeouts and rejected queries are not.
+- **Mirrors.** When the main server at CDS fails, the official mirrors at CfA Harvard and IDIA
+  are tried in order (`ObjectConfig.mirror_urls`). The output records the server that answered
+  (`service_url`) and a warning, because a mirror's data can be older.
 - **Interface.** CDS SIMBAD TAP (`/sync`, ADQL, VOTable), parsed with Astropy. No scraping
   and no extra dependency.
 - **Tables.** One query joins:

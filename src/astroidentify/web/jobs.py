@@ -141,6 +141,12 @@ class JobStore:
         write_json_atomic(directory / "job.json", job)
         return job
 
+    def discard(self, job_id: str) -> None:
+        """Delete a job that was stored but never queued."""
+        directory = self.directory(job_id)
+        if directory is not None:
+            shutil.rmtree(directory, ignore_errors=True)
+
     def finish_failed(self, job_id: str, message: str) -> None:
         self.update(job_id, state=FAILED, error=message, finished_ts=time.time())
 
@@ -206,6 +212,8 @@ class JobRunner:
         self.store = store
         self.settings = settings
         self._command = command
+        #: Called with the job id once a submitted job is over, however it ended.
+        self.on_finished: Callable[[str], None] | None = None
         self._waiting: deque[str] = deque()
         self._cond = threading.Condition()
         self._thread = threading.Thread(target=self._loop, name="astroidentify-jobs", daemon=True)
@@ -218,14 +226,24 @@ class JobRunner:
             UploadRejected: the queue is full (HTTP 503).
         """
         with self._cond:
-            if len(self._waiting) >= self.settings.max_queued_jobs:
-                raise UploadRejected(
-                    "Too many images are waiting to be analysed. Please try again later.",
-                    status=503,
-                )
+            self.check_capacity()
             self._waiting.append(job_id)
             self._cond.notify()
             return len(self._waiting)
+
+    def check_capacity(self) -> None:
+        """Raise ``UploadRejected`` (HTTP 503) when no more jobs can be queued."""
+        if len(self._waiting) >= self.settings.max_queued_jobs:
+            raise UploadRejected(
+                "Too many images are waiting to be analysed. Please try again later.",
+                status=503,
+            )
+
+    def counts(self) -> dict[str, int]:
+        """Jobs waiting and running (the running job is the head of the queue)."""
+        with self._cond:
+            running = min(1, len(self._waiting))
+            return {"waiting": len(self._waiting) - running, "running": running}
 
     def position(self, job_id: str) -> int | None:
         with self._cond:
@@ -248,6 +266,8 @@ class JobRunner:
             finally:
                 with self._cond:
                     self._waiting.popleft()
+                if self.on_finished:
+                    self.on_finished(job_id)
 
     def _run(self, job_id: str) -> None:
         directory = self.store.directory(job_id)

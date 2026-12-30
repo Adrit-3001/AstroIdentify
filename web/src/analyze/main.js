@@ -123,9 +123,13 @@ function describeLimits(config) {
   const exts = config.formats.flatMap((f) => f.extensions).join(' ');
   els.formats.textContent = `${list} (${exts}) · up to ${Math.round(config.max_upload_bytes / MB)} MB`;
   els.uploadNote.textContent =
-    'Analysis runs on this computer with Astrometry.net, then looks stars and objects up in ' +
-    'Gaia DR3 and SIMBAD. Plate solving can take a few minutes. Uploads and results are deleted ' +
-    `${config.retention_hours} hours after the analysis finishes.`;
+    'AstroIdentify finds where your image points with Astrometry.net, then looks stars and ' +
+    'objects up in Gaia DR3 and SIMBAD. This can take several minutes. Your image and its ' +
+    `results are deleted ${config.retention_hours} hours after the analysis finishes. `;
+  const privacy = document.createElement('a');
+  privacy.href = 'privacy.html';
+  privacy.textContent = 'Privacy & credits';
+  els.uploadNote.append(privacy);
 }
 
 function selectFile(file) {

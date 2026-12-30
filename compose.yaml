@@ -1,0 +1,71 @@
+# The complete website. See docs/DEPLOY.md.
+#
+#   docker compose up -d --build                     web server + app
+#   docker compose --profile tunnel up -d --build    the same, reached through Cloudflare Tunnel
+#
+# Settings go in a file called .env (start from .env.example).
+name: astroidentify
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        INDEXES: ${INDEXES:-full}
+        EXTRAS: ${EXTRAS:-}
+    image: astroidentify:latest
+    restart: unless-stopped
+    init: true
+    environment:
+      # Only the proxy can reach the app, and it is on one of Docker's private networks.
+      ASTROIDENTIFY_TRUSTED_PROXY: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      ASTROIDENTIFY_MAX_UPLOAD_MB: ${ASTROIDENTIFY_MAX_UPLOAD_MB:-}
+      ASTROIDENTIFY_RETENTION_HOURS: ${ASTROIDENTIFY_RETENTION_HOURS:-}
+      ASTROIDENTIFY_SOLVE_TIMEOUT: ${ASTROIDENTIFY_SOLVE_TIMEOUT:-}
+      ASTROIDENTIFY_SOLVE_TOTAL_TIMEOUT: ${ASTROIDENTIFY_SOLVE_TOTAL_TIMEOUT:-}
+      ASTROIDENTIFY_JOB_TIMEOUT: ${ASTROIDENTIFY_JOB_TIMEOUT:-}
+      ASTROIDENTIFY_MAX_QUEUED_JOBS: ${ASTROIDENTIFY_MAX_QUEUED_JOBS:-}
+      ASTROIDENTIFY_MAX_JOBS_PER_CLIENT: ${ASTROIDENTIFY_MAX_JOBS_PER_CLIENT:-}
+      ASTROIDENTIFY_UPLOADS_PER_HOUR: ${ASTROIDENTIFY_UPLOADS_PER_HOUR:-}
+    volumes:
+      - data:/data
+      - ${INDEX_DIR:-./deploy/indexes}:/indexes:ro
+    # An analysis that needs more than this is stopped; the site and the machine keep running.
+    mem_limit: ${APP_MEMORY:-3g}
+    cpu_shares: 512 # the proxy goes first when the solver is using every core
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      APP_ADDRESS: app:8765
+    ports:
+      - ${HTTP_PORT:-80}:80
+      - ${HTTPS_PORT:-443}:443
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    logging: *logging
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on: [caddy]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    logging: *logging
+
+volumes:
+  data:
+  caddy:

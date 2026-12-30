@@ -115,6 +115,7 @@ def test_http_fetch_error_mapping(monkeypatch, error, expected) -> None:
         raise error
 
     monkeypatch.setattr(gaia.urllib.request, "urlopen", fail)
+    monkeypatch.setattr("astroidentify.catalogs.tap.RETRY_DELAYS", ())
     with pytest.raises(expected):
         http_fetch("https://example.invalid/sync", {"QUERY": "x"}, 1.0)
 

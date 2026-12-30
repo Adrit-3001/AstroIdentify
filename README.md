@@ -79,6 +79,7 @@ ruff check . && ruff format --check .
 
 ## More documentation
 
+- [docs/DEPLOY.md](docs/DEPLOY.md): put the website on a public server with Docker and HTTPS.
 - [docs/REFERENCE.md](docs/REFERENCE.md): the full per-milestone reference (outputs, options,
   methods, known limitations)
 - [docs/prompts/](docs/prompts/): the original milestone specs

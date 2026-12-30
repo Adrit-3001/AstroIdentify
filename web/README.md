@@ -172,8 +172,8 @@ The link preview `share.jpg` (1200×630) uses the Pinwheel Galaxy image and carr
 `apple-touch-icon.png` is `mark.svg` on the page background. `404.html` shows the Orion Nebula image,
 with its credit, behind a constellation drawn for the page.
 
-**Before publishing:** some apps only show link previews with full addresses. Set the site's
-address in the block marked `SITE URL` in the head of `index.html` and `analyze.html`.
+Some apps only show link previews with full addresses, so the site's address is written in the head
+of `index.html` and `analyze.html` (marked `SITE URL`).
 
 The Inter and Instrument Serif Latin subsets come from Fontsource. The SIL Open
 Font License files are in [assets](assets/).

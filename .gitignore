@@ -33,3 +33,6 @@ outputs/*
 
 # Personal run files (copy astroidentify.example.toml)
 my-image.toml
+
+# Deployment settings (may hold a tunnel token)
+.env
