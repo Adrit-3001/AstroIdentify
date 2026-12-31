@@ -10,7 +10,8 @@ export class ApiError extends Error {
 }
 
 const SERVER_MISSING =
-  'Can’t reach the analysis server. Start it from the project folder with “astroidentify serve”, then reload this page.';
+  'Can’t reach the analysis server. Check your connection, then reload this page in a minute. ' +
+  '(Running AstroIdentify yourself? Start it with “astroidentify serve”.)';
 
 async function getJson(url) {
   let response;

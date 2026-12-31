@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy &amp; credits · AstroIdentify</title>
+    <meta name="description" content="What happens to the images you upload to AstroIdentify, and the data and software it relies on." />
+    <meta name="theme-color" content="#020308" />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="analyze.css" />
+    <script type="module" src="src/privacy.js"></script>
+  </head>
+  <body class="ws">
+    <header class="ws-header">
+      <a class="ws-brand" href="index.html">AstroIdentify</a>
+      <nav class="ws-nav" aria-label="Site">
+        <a href="analyze.html">Analyze an image</a>
+      </nav>
+    </header>
+
+    <main class="ws-main prose">
+      <h1 class="ws-title">Privacy &amp; credits</h1>
+
+      <h2>Your images</h2>
+      <ul>
+        <li>
+          An image you upload is stored on the AstroIdentify server with its results. Everything
+          is deleted automatically <span id="retention">24 hours</span> after the analysis
+          finishes.
+        </li>
+        <li>
+          The file is kept as you sent it until then, including anything your camera or software
+          wrote into it, such as the time or place.
+        </li>
+        <li>
+          There are no accounts. Anyone who has the link to a result can open it, so share the link
+          only with people who may see the image. The link contains a long random code.
+        </li>
+        <li>Images aren’t sent to anyone else, published, or used to train AI models.</li>
+      </ul>
+
+      <h2>What is sent elsewhere</h2>
+      <p>
+        To name what is in the image, the server asks two public astronomy services what lies in
+        that part of the sky: the Gaia archive (European Space Agency) and SIMBAD (CDS, Strasbourg).
+        They receive sky coordinates, never the image or anything about you. The answers are kept on
+        the server, without any link to your image, so that the same field loads faster next time.
+      </p>
+
+      <h2>Logs and cookies</h2>
+      <ul>
+        <li>The site sets no cookies and has no analytics or advertising.</li>
+        <li>
+          AstroIdentify’s own log records times and which pages were requested, but not your network
+          address or your file’s name.
+        </li>
+        <li>
+          Your network address is held in memory for about an hour, or until your analysis
+          finishes, to limit how many images one visitor can send.
+        </li>
+        <li>
+          The web server and the companies that host and connect the site handle your network address
+          to deliver pages. It can appear in their technical error reports.
+        </li>
+      </ul>
+      <p>
+        Questions? <a href="https://github.com/Adrit-3001/AstroIdentify/issues">Open an issue on GitHub</a>.
+        Issues are public, so don’t post the link to a result you want to keep private.
+      </p>
+
+      <h2>Data and software credits</h2>
+      <h3>Gaia</h3>
+      <blockquote>
+        This work has made use of data from the European Space Agency (ESA) mission <em>Gaia</em>
+        (<a href="https://www.cosmos.esa.int/gaia">https://www.cosmos.esa.int/gaia</a>), processed by
+        the <em>Gaia</em> Data Processing and Analysis Consortium (DPAC,
+        <a href="https://www.cosmos.esa.int/web/gaia/dpac/consortium">https://www.cosmos.esa.int/web/gaia/dpac/consortium</a>).
+        Funding for the DPAC has been provided by national institutions, in particular the
+        institutions participating in the <em>Gaia</em> Multilateral Agreement.
+      </blockquote>
+      <p><a href="https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/">Gaia DR3 credit instructions</a></p>
+      <h3>SIMBAD</h3>
+      <blockquote>
+        This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France.
+      </blockquote>
+      <p>
+        Wenger et al. 2000, <cite>The SIMBAD astronomical database</cite>, A&amp;AS 143, 9 ·
+        <a href="https://simbad.cds.unistra.fr/guide/">SIMBAD User’s Guide</a>
+      </p>
+      <h3>Astrometry.net</h3>
+      <p>
+        Lang, D., Hogg, D.W., Mierle, K., Blanton, M., &amp; Roweis, S., 2010,
+        <cite>Astrometry.net: Blind astrometric calibration of arbitrary astronomical images</cite>,
+        The Astronomical Journal 139, 1782–1800 ·
+        <a href="https://github.com/dstndstn/astrometry.net">Astrometry.net</a>
+      </p>
+      <h3>Pictures on this site</h3>
+      <p>
+        Hubble images are used under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Each is credited at the
+        foot of the <a href="index.html#how-it-works">home page</a>.
+      </p>
+    </main>
+  </body>
+</html>

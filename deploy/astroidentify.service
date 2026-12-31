@@ -1,0 +1,29 @@
+# Without Docker: install as /etc/systemd/system/astroidentify.service (docs/DEPLOY.md).
+[Unit]
+Description=AstroIdentify website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=astroidentify
+WorkingDirectory=/var/lib/astroidentify
+StateDirectory=astroidentify
+Environment=ASTROIDENTIFY_WEB_ROOT=/opt/astroidentify/web
+Environment=ASTROIDENTIFY_DATA_DIR=/var/lib/astroidentify/jobs
+Environment=ASTROIDENTIFY_CACHE_DIR=/var/lib/astroidentify/cache
+Environment=ASTROIDENTIFY_TRUSTED_PROXY=127.0.0.1,::1
+Environment=HOME=/var/lib/astroidentify
+EnvironmentFile=-/etc/astroidentify.env
+ExecStart=/opt/astroidentify/.venv/bin/astroidentify serve
+Restart=on-failure
+RestartSec=5
+# An analysis that needs more than this is stopped; the site keeps running.
+MemoryMax=3G
+OOMPolicy=continue
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

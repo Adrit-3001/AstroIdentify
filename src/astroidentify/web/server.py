@@ -2,6 +2,7 @@
 
 API (JSON unless noted):
 
+* ``GET  /healthz``                          200 when images can be analysed, else 503
 * ``GET  /api/config``                       formats, size limit, retention
 * ``POST /api/jobs``                         body = the file's bytes; header ``X-Filename``
                                              (URI-encoded). Answers 202 with the job at once.
@@ -26,7 +27,9 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import re
+import shutil
 import sys
 import time
 from http import HTTPStatus
@@ -35,6 +38,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from astroidentify.web.health import check_health
 from astroidentify.web.jobs import (
     FINAL_STATES,
     QUEUED,
@@ -44,6 +48,7 @@ from astroidentify.web.jobs import (
     read_json,
     start_cleanup,
 )
+from astroidentify.web.limits import ClientLimits, client_key
 from astroidentify.web.settings import WebSettings
 from astroidentify.web.validation import (
     UploadRejected,
@@ -56,6 +61,8 @@ from astroidentify.web.view import TYPE_KEYS, ViewOptions, ViewOptionsError, mak
 logger = logging.getLogger(__name__)
 
 _JOB_PATH = re.compile(r"^/api/jobs/([0-9a-f]{32})(?:/(original\.png|annotated\.png|view))?$")
+_CHUNK = 1 << 16
+_ENV_PREFIX = "ASTROIDENTIFY_"
 _VIEW_PARAMS = ("types", "brightest", "label", "undetected")
 
 
@@ -67,7 +74,25 @@ class AppServer(ThreadingHTTPServer):
         self.store = JobStore(settings.data_dir)
         self.store.mark_interrupted()
         self.runner = runner or JobRunner(self.store, settings)
+        self.limits = ClientLimits(settings.max_jobs_per_client, settings.uploads_per_hour)
+        self._job_clients: dict[str, str] = {}
+        self.runner.on_finished = self._job_finished
         super().__init__(address, Handler)
+
+    def submit(self, job_id: str, client: str) -> int:
+        """Queue a stored job for an admitted ``client``; its place is freed when it ends."""
+        self._job_clients[job_id] = client  # first: the job may finish before submit returns
+        try:
+            return self.runner.submit(job_id)
+        except UploadRejected:
+            del self._job_clients[job_id]
+            self.store.discard(job_id)
+            raise
+
+    def _job_finished(self, job_id: str) -> None:
+        client = self._job_clients.pop(job_id, None)
+        if client is not None:
+            self.limits.release(client)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -76,6 +101,8 @@ class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def __init__(self, *args, **kwargs):
+        # Per read or write, not per request: a slow upload that keeps moving is fine.
+        self.timeout = args[2].settings.request_timeout_seconds
         super().__init__(*args, directory=str(args[2].settings.web_root), **kwargs)
 
     # ----------------------------------------------------------------- plumbing
@@ -86,10 +113,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
+    def address_string(self) -> str:
+        return "-"  # visitors' addresses are never logged (see web/privacy.html)
+
     def log_request(self, code="-", size="-") -> None:
         # Status polling would flood the log; keep uploads, errors and page loads.
         path = urlsplit(self.path).path
-        if str(code) == "200" and _JOB_PATH.match(path) and self.command == "GET":
+        if str(code) == "200" and (_JOB_PATH.match(path) or path == "/healthz"):
             return
         super().log_request(code, size)
 
@@ -122,6 +152,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
+        if url.path == "/healthz":
+            return self._health()
         if url.path == "/api/config":
             return self._config()
         match = _JOB_PATH.match(url.path)
@@ -138,7 +170,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_HEAD(self) -> None:
-        if urlsplit(self.path).path.startswith("/api/"):
+        path = urlsplit(self.path).path
+        if path == "/healthz" or path.startswith("/api/"):
             return self.do_GET()
         return super().do_HEAD()
 
@@ -146,19 +179,26 @@ class Handler(SimpleHTTPRequestHandler):
         if urlsplit(self.path).path != "/api/jobs":
             return self._error(HTTPStatus.NOT_FOUND, "Unknown API endpoint.")
         try:
-            job = self._receive_upload()
-            position = self.server.runner.submit(job["id"])
+            job, position = self._receive_upload()
         except UploadRejected as exc:
             # The body may be unread (e.g. too large): answer, then drop the connection.
             self.close_connection = True
             return self._error(exc.status, str(exc))
-        logger.info("job %s queued (%s)", job["id"], job["filename"])
+        logger.info("job %s queued", job["id"])
         self._json(
             HTTPStatus.ACCEPTED,
             {"id": job["id"], "state": job["state"], "queue_ahead": max(0, position - 1)},
         )
 
     # ----------------------------------------------------------------- handlers
+
+    def _health(self) -> None:
+        healthy, report = check_health(
+            self.server.store.root,
+            self.server.runner.counts(),
+            self.server.settings.min_free_disk_bytes,
+        )
+        self._json(HTTPStatus.OK if healthy else HTTPStatus.SERVICE_UNAVAILABLE, report)
 
     def _config(self) -> None:
         s = self.server.settings
@@ -168,12 +208,16 @@ class Handler(SimpleHTTPRequestHandler):
                 "formats": accepted_formats(),
                 "max_upload_bytes": s.max_upload_bytes,
                 "retention_hours": s.retention_hours,
+                "max_jobs_per_client": s.max_jobs_per_client,
+                "uploads_per_hour": s.uploads_per_hour,
                 "stages": [{"key": k, "label": label} for k, label in STAGES],
                 "view_types": list(TYPE_KEYS),
             },
         )
 
-    def _receive_upload(self) -> dict[str, Any]:
+    def _receive_upload(self) -> tuple[dict[str, Any], int]:
+        """Check, store and queue the upload; return the job and its place in the queue."""
+        server, settings = self.server, self.server.settings
         raw_name = self.headers.get("X-Filename")
         filename = unquote(raw_name) if raw_name else None
         length = self.headers.get("Content-Length")
@@ -181,8 +225,37 @@ class Handler(SimpleHTTPRequestHandler):
             size = int(length) if length is not None else None
         except ValueError:
             size = None
-        ext = check_request(filename, size, self.server.settings.max_upload_bytes)
-        return self.server.store.create(display_name(filename), ext, self.rfile, size)
+        ext = check_request(filename, size, settings.max_upload_bytes)
+        client = client_key(
+            self.client_address[0],
+            ",".join(self.headers.get_all("X-Forwarded-For") or ()),
+            settings.trusted_proxies,
+        )
+        try:
+            server.runner.check_capacity()
+            if shutil.disk_usage(server.store.root).free < settings.min_free_disk_bytes + size:
+                logger.warning("upload refused: the data disk is almost full")
+                raise UploadRejected(
+                    "The server is out of storage space. Please try again later.", status=503
+                )
+            server.limits.admit(client)
+        except UploadRejected:
+            # Browsers only show the answer once they have finished sending.
+            self._skip_body(size)
+            raise
+        try:
+            job = server.store.create(display_name(filename), ext, self.rfile, size)
+            return job, server.submit(job["id"], client)
+        except BaseException:
+            server.limits.release(client)
+            raise
+
+    def _skip_body(self, size: int) -> None:
+        while size > 0:
+            chunk = self.rfile.read(min(_CHUNK, size))
+            if not chunk:
+                return
+            size -= len(chunk)
 
     def _status(self, job_id: str) -> None:
         job = self.server.store.read(job_id)
@@ -260,7 +333,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Disposition", f'attachment; filename="{name}"')
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(data)
+            # In pieces, because the connection timeout applies to each write.
+            for start in range(0, len(data), _CHUNK):
+                self.wfile.write(data[start : start + _CHUNK])
 
 
 def _render_png(view: dict[str, Any], original: Path) -> bytes:
@@ -287,6 +362,22 @@ def _elapsed(job: dict[str, Any]) -> float | None:
     return round(end - start, 1)
 
 
+def _describe(settings: WebSettings) -> str:
+    """The effective settings, and which environment variables were seen, for the log."""
+    s = settings
+    proxies = ", ".join(map(str, s.trusted_proxies)) or "none"
+    seen = ", ".join(sorted(k for k, v in os.environ.items() if k.startswith(_ENV_PREFIX) and v))
+    return (
+        f"site {s.web_root}; cache {s.catalog_cache_dir}; uploads up to "
+        f"{s.max_upload_bytes / 2**20:g} MiB; solver {s.solve_attempt_timeout_seconds:g} s per "
+        f"attempt, {s.solve_total_timeout_seconds:g} s in total; job limit "
+        f"{s.job_timeout_seconds:g} s; queue {s.max_queued_jobs}; per visitor "
+        f"{s.max_jobs_per_client} unfinished jobs, {s.uploads_per_hour} uploads per hour; "
+        f"connection timeout {s.request_timeout_seconds:g} s; trusted proxies: {proxies}. "
+        f"From the environment (options win over these): {seen or 'nothing'}"
+    )
+
+
 def serve(settings: WebSettings, host: str = "127.0.0.1", port: int = 8765) -> None:
     """Run the web interface until interrupted."""
     if not (Path(settings.web_root) / "index.html").is_file():
@@ -298,6 +389,7 @@ def serve(settings: WebSettings, host: str = "127.0.0.1", port: int = 8765) -> N
     print(
         f"AstroIdentify is running at http://{shown}:{port}/  (analyze: /analyze.html)\n"
         f"Jobs: {server.store.root}  (kept {settings.retention_hours:g} h after finishing)\n"
+        f"Settings: {_describe(settings)}\n"
         "Press Ctrl+C to stop.",
         file=sys.stderr,
     )

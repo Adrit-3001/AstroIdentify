@@ -10,9 +10,11 @@ exactly, so a response for another field or configuration is never substituted.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import logging
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,14 +28,42 @@ logger = logging.getLogger(__name__)
 #: ``fetch(url, params, timeout) -> body``; injectable so providers are testable offline.
 Fetch = Callable[[str, dict[str, str], float], bytes]
 
+#: Seconds to wait before each new attempt after a temporary failure.
+RETRY_DELAYS: tuple[float, ...] = (2.0, 6.0, 15.0)
+#: A server asking for a longer pause than this (seconds) is treated as unavailable.
+MAX_RETRY_AFTER = 60.0
+
 
 def tap_fetch(url: str, params: dict[str, str], timeout: float, service: str) -> bytes:
     """POST a TAP request (form-encoded) and return the response body.
+
+    Temporary failures (HTTP 429/5xx, refused or dropped connections) are retried after each
+    delay in ``RETRY_DELAYS``, or after the server's ``Retry-After`` if that is longer (up to
+    ``MAX_RETRY_AFTER``). Timeouts and other HTTP errors are not retried.
 
     Raises:
         CatalogTimeoutError: The request timed out.
         CatalogQueryError: HTTP error or the service could not be reached.
     """
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return _post(url, params, timeout, service)
+        except _TemporaryError as exc:
+            if delay is None or exc.retry_after > MAX_RETRY_AFTER:
+                raise CatalogQueryError(str(exc)) from exc.__cause__
+            wait = max(delay, exc.retry_after)
+            logger.warning("%s; trying again in %g s", str(exc)[:200], wait)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
+class _TemporaryError(Exception):
+    def __init__(self, message: str, retry_after: float = 0.0) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _post(url: str, params: dict[str, str], timeout: float, service: str) -> bytes:
     data = urllib.parse.urlencode(params).encode("ascii")
     request = urllib.request.Request(url, data=data, headers={"User-Agent": "astroidentify"})
     try:
@@ -41,7 +71,12 @@ def tap_fetch(url: str, params: dict[str, str], timeout: float, service: str) ->
             return response.read()
     except urllib.error.HTTPError as exc:
         body = exc.read(500).decode("utf-8", "replace") if exc.fp else ""
-        raise CatalogQueryError(f"{service} returned HTTP {exc.code}: {body.strip()}") from exc
+        message = f"{service} returned HTTP {exc.code}: {body.strip()}"
+        if exc.code == 429 or exc.code >= 500:
+            value = (exc.headers.get("Retry-After") or "") if exc.headers else ""
+            seconds = float(value) if value.isascii() and value.isdigit() else 0.0
+            raise _TemporaryError(message, seconds) from exc
+        raise CatalogQueryError(message) from exc
     except TimeoutError as exc:
         raise CatalogTimeoutError(f"{service} query exceeded the {timeout:g} s time limit") from exc
     except urllib.error.URLError as exc:
@@ -49,7 +84,9 @@ def tap_fetch(url: str, params: dict[str, str], timeout: float, service: str) ->
             raise CatalogTimeoutError(
                 f"{service} query exceeded the {timeout:g} s time limit"
             ) from exc
-        raise CatalogQueryError(f"could not reach the {service}: {exc.reason}") from exc
+        raise _TemporaryError(f"could not reach the {service}: {exc.reason}") from exc
+    except (ConnectionError, http.client.HTTPException) as exc:
+        raise _TemporaryError(f"the connection to the {service} was lost: {exc}") from exc
 
 
 def cache_key(identity: dict) -> str:

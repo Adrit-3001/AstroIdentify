@@ -545,6 +545,8 @@ class ObjectConfig:
 
     Attributes:
         tap_url: Base URL of the SIMBAD TAP service (synchronous queries go to ``/sync``).
+        mirror_urls: Official SIMBAD mirrors (listed by CDS), tried in order when ``tap_url``
+            fails. A mirror's data can be some weeks older. Empty: no fallback.
         query_margin_arcsec: Margin added to the farthest-corner cone radius.
         max_object_radius_deg: Objects whose centre lies outside the cone are still returned
             if their catalogued semi-major axis reaches into it, up to this radius (bounds
@@ -568,6 +570,10 @@ class ObjectConfig:
     """
 
     tap_url: str = "https://simbad.cds.unistra.fr/simbad/sim-tap"
+    mirror_urls: tuple[str, ...] = (
+        "https://simbad.cfa.harvard.edu/simbad/sim-tap",
+        "https://simbad.idia.ac.za/simbad/sim-tap",
+    )
     query_margin_arcsec: float = 30.0
     max_object_radius_deg: float = 1.0
     row_limit: int = 50_000

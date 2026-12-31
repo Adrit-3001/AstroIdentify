@@ -6,6 +6,8 @@ Exit codes: 0 success, 1 input/processing/output error, 2 invalid usage or confi
 from __future__ import annotations
 
 import argparse
+import math
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -560,52 +562,109 @@ def build_parser() -> argparse.ArgumentParser:
         "job that runs the normal pipeline (detect, solve, catalog-match, identify, assess) in "
         "its own directory under --data-dir.",
     )
-    serve_parser.add_argument("--host", default="127.0.0.1", help="address to listen on")
-    serve_parser.add_argument("--port", type=int, default=8765, help="port (default 8765)")
-    serve_parser.add_argument(
-        "--data-dir",
-        type=Path,
-        default=web.data_dir,
-        help=f"where job directories go (default {web.data_dir})",
-    )
-    serve_parser.add_argument(
-        "--cache-dir",
-        type=Path,
-        default=web.catalog_cache_dir,
-        help=f"Gaia/SIMBAD response cache (default {web.catalog_cache_dir})",
-    )
-    serve_parser.add_argument(
-        "--max-upload-mb",
-        type=float,
-        default=web.max_upload_bytes / 1024 / 1024,
-        help="largest upload, MiB (default %(default)g)",
-    )
-    serve_parser.add_argument(
-        "--retention-hours",
-        type=float,
-        default=web.retention_hours,
-        help="delete finished jobs after this many hours (default %(default)g)",
-    )
-    serve_parser.add_argument(
-        "--solve-timeout",
-        type=float,
-        default=web.solve_attempt_timeout_seconds,
-        help="plate-solver limit per attempt, seconds (default %(default)g)",
-    )
-    serve_parser.add_argument(
-        "--solve-total-timeout",
-        type=float,
-        default=web.solve_total_timeout_seconds,
-        help="plate-solver limit for all attempts, seconds (default %(default)g)",
-    )
-    serve_parser.add_argument(
-        "--job-timeout",
-        type=float,
-        default=web.job_timeout_seconds,
-        help="stop an analysis after this many seconds (default %(default)g)",
-    )
+    for flag, kind, default, text in (
+        ("--host", str, "127.0.0.1", "address to listen on"),
+        ("--port", int, 8765, "port"),
+        ("--web-root", Path, web.web_root, "directory of the website's files"),
+        ("--data-dir", Path, web.data_dir, "where job directories go"),
+        ("--cache-dir", Path, web.catalog_cache_dir, "Gaia/SIMBAD response cache"),
+        ("--max-upload-mb", _positive, web.max_upload_bytes / 2**20, "largest upload, MiB"),
+        (
+            "--retention-hours",
+            _positive,
+            web.retention_hours,
+            "delete finished jobs after this many hours",
+        ),
+        (
+            "--solve-timeout",
+            _positive,
+            web.solve_attempt_timeout_seconds,
+            "plate-solver limit per attempt, seconds",
+        ),
+        (
+            "--solve-total-timeout",
+            _positive,
+            web.solve_total_timeout_seconds,
+            "plate-solver limit for all attempts, seconds",
+        ),
+        (
+            "--job-timeout",
+            _positive,
+            web.job_timeout_seconds,
+            "stop an analysis after this many seconds",
+        ),
+        (
+            "--max-queued-jobs",
+            _positive_int,
+            web.max_queued_jobs,
+            "refuse uploads while this many jobs are waiting",
+        ),
+        (
+            "--max-jobs-per-client",
+            _positive_int,
+            web.max_jobs_per_client,
+            "unfinished jobs one visitor may have",
+        ),
+        (
+            "--uploads-per-hour",
+            _positive_int,
+            web.uploads_per_hour,
+            "uploads one visitor may send per hour",
+        ),
+        (
+            "--request-timeout",
+            _positive,
+            web.request_timeout_seconds,
+            "close connections that make no progress for this many seconds",
+        ),
+        (
+            "--trusted-proxy",
+            _networks,
+            "",
+            "reverse proxies whose X-Forwarded-For is believed: comma-separated addresses or "
+            "networks",
+        ),
+    ):
+        name = _serve_variable(flag)
+        # argparse converts and checks a text default exactly like a typed value.
+        serve_parser.add_argument(
+            flag,
+            type=kind,
+            default=os.environ.get(name) or str(default),
+            help=f"{text} (default {str(default) or 'none'}; environment: {name})".replace(
+                "%", "%%"
+            ),
+        )
     _add_verbose(serve_parser)
     return parser
+
+
+def _serve_variable(flag: str) -> str:
+    """The environment variable for a ``serve`` option (``--data-dir``)."""
+    return "ASTROIDENTIFY_" + flag.removeprefix("--").replace("-", "_").upper()
+
+
+def _positive(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"must be a number above 0, got {text!r}")
+    return value
+
+
+def _positive_int(text: str) -> int:
+    value = int(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be a whole number above 0, got {text!r}")
+    return value
+
+
+def _networks(text: str):
+    from astroidentify.web.limits import parse_networks
+
+    try:
+        return parse_networks(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def _grid_shape(text: str) -> tuple[int, int]:
@@ -964,17 +1023,20 @@ def _run_serve(args: argparse.Namespace) -> int:
     from astroidentify.web.server import serve
     from astroidentify.web.settings import WebSettings
 
-    if args.max_upload_mb <= 0 or args.retention_hours <= 0 or args.job_timeout <= 0:
-        _error(ConfigurationError("--max-upload-mb, --retention-hours, --job-timeout must be > 0"))
-        return EXIT_USAGE
     settings = WebSettings(
         data_dir=args.data_dir,
         catalog_cache_dir=args.cache_dir,
+        web_root=args.web_root,
         max_upload_bytes=int(args.max_upload_mb * 1024 * 1024),
         retention_hours=args.retention_hours,
         job_timeout_seconds=args.job_timeout,
         solve_attempt_timeout_seconds=args.solve_timeout,
         solve_total_timeout_seconds=args.solve_total_timeout,
+        max_queued_jobs=args.max_queued_jobs,
+        max_jobs_per_client=args.max_jobs_per_client,
+        uploads_per_hour=args.uploads_per_hour,
+        trusted_proxies=args.trusted_proxy,
+        request_timeout_seconds=args.request_timeout,
     )
     serve(settings, host=args.host, port=args.port)
     return EXIT_OK

@@ -1,0 +1,47 @@
+# Reverse proxy in front of `astroidentify serve`: HTTPS, limits, compression and headers.
+#
+#   SITE_ADDRESS   the site's host name, e.g. astro.example.com. Caddy then gets and renews the
+#                  HTTPS certificate by itself. Default ":80": plain HTTP, for testing or
+#                  behind a tunnel that provides HTTPS.
+#   APP_ADDRESS    where the app listens (default 127.0.0.1:8765)
+{
+	servers {
+		# Believe X-Forwarded-For only from this machine's own networks (such as a tunnel).
+		trusted_proxies static private_ranges
+		timeouts {
+			read_header 15s
+			# Enough for a 64 MB upload at about 0.6 Mbit/s.
+			read_body 15m
+			idle 2m
+		}
+	}
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Just above the app's own 64 MB limit, so visitors get the app's clear message.
+	request_body {
+		max_size 70MB
+	}
+
+	# Developer files and directory listings are not part of the site.
+	@hidden path_regexp (\.(py|md)$|^/tests(/|$)|./$)
+	rewrite @hidden /not-found
+
+	@assets path /assets/*
+	header @assets >Cache-Control "public, max-age=604800"
+
+	header {
+		# "?" keeps a value the app sets itself.
+		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		?X-Frame-Options "DENY"
+		?Referrer-Policy "no-referrer"
+		?Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		# Browsers ignore this over plain HTTP.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy {$APP_ADDRESS:127.0.0.1:8765}
+}

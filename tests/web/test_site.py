@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 
 WEB = Path(__file__).resolve().parents[2] / "web"
+SITE = "https://astroidentify.space/"
 PAGES = ("index.html", "analyze.html")
 
 
@@ -38,7 +39,10 @@ def test_link_preview(page):
     for name in ("og:title", "og:description", "og:type", "og:image:alt"):
         assert head.meta[name]
     assert head.meta["twitter:card"] == "summary_large_image"
-    with Image.open(WEB / head.meta["og:image"]) as image:
+    path = "" if page == "index.html" else page
+    assert head.links["canonical"] == head.meta["og:url"] == SITE + path
+    assert head.meta["og:image"].startswith(SITE)
+    with Image.open(WEB / head.meta["og:image"].removeprefix(SITE)) as image:
         size = (int(head.meta["og:image:width"]), int(head.meta["og:image:height"]))
         assert image.size == size == (1200, 630)
 
@@ -73,3 +77,11 @@ def test_404_page_uses_root_paths():
     html = (WEB / "404.html").read_text(encoding="utf-8")
     urls = re.findall(r'(?:href|src)="([^"]+)"', html)
     assert urls and all(url.startswith(("/", "https://")) for url in urls)
+
+
+def test_privacy_page_is_linked():
+    for page in PAGES:
+        assert 'href="privacy.html"' in (WEB / page).read_text(encoding="utf-8")
+    html = (WEB / "privacy.html").read_text(encoding="utf-8")
+    for url in re.findall(r'(?:href|src)="([^":#]+)[^"]*"', html):
+        assert (WEB / url).is_file() or url == "https", url

@@ -12,6 +12,8 @@
   applied locally (``objects.filtering``).
 * Completeness: ``MAXREC`` is the explicit ``row_limit``. A TAP ``OVERFLOW`` status (or a
   response that fills the limit) raises :class:`CatalogTruncatedError`.
+* Mirrors: when the main server fails, the official mirrors in ``mirror_urls`` are tried in
+  order. The result records the server that answered, with a warning.
 * Cache: shared with Milestone 4 (``catalogs.tap``). The key covers service, exact ADQL
   and row limit. ``offline`` never touches the network, and a miss is
   :class:`CatalogCacheMissError`, never an empty field.
@@ -124,27 +126,45 @@ class SimbadProvider:
         config = self.config
         outer = region.radius_deg + config.max_object_radius_deg
         adql = build_adql(region, outer)
-        identity = {
-            "format": CACHE_FORMAT_VERSION,
-            "service_url": config.tap_url,
-            "adql": adql,
-            "row_limit": config.row_limit,
+        servers = tuple(dict.fromkeys((config.tap_url, *config.mirror_urls)))
+        identities = {
+            url: {
+                "format": CACHE_FORMAT_VERSION,
+                "service_url": url,
+                "adql": adql,
+                "row_limit": config.row_limit,
+            }
+            for url in servers
         }
-        key = cache_key(identity)
-        cache = cache_paths(config.cache_dir, CACHE_PREFIX, identity)
-        if cache is not None and not config.refresh_cache:
-            cached = read_cache(*cache, identity)
-            if cached is not None:
-                body, queried_at = cached
-                logger.info("SIMBAD rows loaded from cache %s", cache[0])
-                return self._result(region, outer, adql, body, "cache", queried_at, None,
-                                    key, str(cache[0]))  # fmt: skip
+        if not config.refresh_cache:
+            for url, identity in identities.items():
+                cache = cache_paths(config.cache_dir, CACHE_PREFIX, identity)
+                cached = read_cache(*cache, identity) if cache is not None else None
+                if cached is not None:
+                    body, queried_at = cached
+                    logger.info("SIMBAD rows loaded from cache %s", cache[0])
+                    return self._result(region, outer, adql, body, "cache", queried_at, None,
+                                        cache_key(identity), str(cache[0]), url)  # fmt: skip
         if config.offline:
             raise CatalogCacheMissError(
                 f"offline mode: no cached SIMBAD response for this field in {config.cache_dir} "
-                f"(cache key {key}); run once online to populate it"
+                f"(cache key {cache_key(identities[config.tap_url])}); run once online to "
+                "populate it"
             )
 
+        first_error: CatalogQueryError | None = None
+        for url, identity in identities.items():
+            try:
+                return self._query_live(region, outer, adql, url, identity)
+            except CatalogTruncatedError:
+                raise  # the same field is just as incomplete on a mirror
+            except CatalogQueryError as exc:
+                logger.warning("SIMBAD server %s failed: %s", url, exc)
+                first_error = first_error or exc
+        raise first_error
+
+    def _query_live(self, region, outer, adql, url, identity) -> ObjectQueryResult:
+        config = self.config
         params = {
             "REQUEST": "doQuery",
             "LANG": "ADQL",
@@ -154,12 +174,12 @@ class SimbadProvider:
         }
         queried_at = datetime.now(UTC).isoformat(timespec="seconds")
         started = time.monotonic()
-        body = self.fetch(
-            f"{config.tap_url.rstrip('/')}/sync", params, config.network_timeout_seconds
-        )
+        body = self.fetch(f"{url.rstrip('/')}/sync", params, config.network_timeout_seconds)
         elapsed = time.monotonic() - started
         # Parse before caching so a malformed or truncated response is never cached.
-        result = self._result(region, outer, adql, body, "live", queried_at, elapsed, key, None)
+        result = self._result(region, outer, adql, body, "live", queried_at, elapsed,
+                              cache_key(identity), None, url)  # fmt: skip
+        cache = cache_paths(config.cache_dir, CACHE_PREFIX, identity)
         if cache is not None:
             write_cache(*cache, identity, body, queried_at)
             result = _with_cache_path(result, str(cache[0]))
@@ -167,7 +187,7 @@ class SimbadProvider:
         return result
 
     def _result(
-        self, region, outer, adql, body, origin, queried_at, seconds, key, cache_path
+        self, region, outer, adql, body, origin, queried_at, seconds, key, cache_path, url
     ) -> ObjectQueryResult:
         rows, status, message = parse_simbad_votable(body)
         if status == "OVERFLOW" or len(rows) >= self.config.row_limit:
@@ -175,9 +195,15 @@ class SimbadProvider:
                 f"SIMBAD response reached the row limit ({self.config.row_limit}); the field is "
                 "incomplete. Increase the row limit."
             )
+        notes = [f"service message: {message}"] if message else []
+        if url != self.config.tap_url:
+            notes.append(
+                f"SIMBAD's main server was unavailable; these rows are from the mirror {url}, "
+                "whose data may be older"
+            )
         return ObjectQueryResult(
             service=SERVICE,
-            service_url=self.config.tap_url,
+            service_url=url,
             table=TABLE,
             region=region,
             outer_radius_deg=outer,
@@ -191,7 +217,7 @@ class SimbadProvider:
             cache_key=key,
             cache_path=cache_path,
             raw_response=body,
-            warnings=(f"service message: {message}",) if message else (),
+            warnings=tuple(notes),
         )
 
 
