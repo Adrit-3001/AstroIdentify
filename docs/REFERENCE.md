@@ -16,7 +16,10 @@ The project is built in milestones:
 | 5. Object annotation and identification (SIMBAD) | complete |
 | 6. Evidence and confidence assessment | complete |
 | 6.1 Object inspection / field visualization | complete |
-| 7+. ML verification, Solar System, API, frontend | not started |
+| 7. ML verification | not started |
+| 8. Solar System objects | not started |
+| 9. Web backend (`astroidentify serve`) | complete |
+| 10. Web frontend and deployment | complete: [astroidentify.space](https://astroidentify.space) |
 
 With a local Astrometry.net installation, AstroIdentify determines where an unknown image
 points on the sky from its detected stars alone. It then associates the detected point sources
@@ -26,6 +29,9 @@ image measurements, and grades each identification with a transparent, rule-base
 level (not a probability).
 
 ## Website: upload, analyze, download
+
+The public site is [astroidentify.space](https://astroidentify.space). To run the same site on your
+own computer:
 
 ```bash
 source .venv/bin/activate
@@ -61,6 +67,9 @@ the same marker list as the preview.
 - **Health:** `GET /healthz` answers 200 when the solver, index files, data directory and disk
   space are all fine, else 503, with JSON saying which one isn't.
 - **Logs** never contain visitors' addresses or file names.
+- **Connections:** a request with a body closes its connection after the answer. A refused
+  request's body may be unread, and on a reused connection it would be taken for the start of the
+  next request, which behind a proxy can be another visitor's.
 - **Public deployment:** see [DEPLOY.md](DEPLOY.md).
 - **Names:** an object is named on the image only when the identification step placed it
   there and the evidence step found image support (strong/moderate/weak); all identified
@@ -1320,7 +1329,7 @@ comet flight or **Analyze an image** to go straight to the upload workspace.
 Unknown addresses get `web/404.html`; unknown API paths still answer in JSON.
 See [web/README.md](../web/README.md) for controls, credits, and tuning.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) to contribute.
 
 Tests generate synthetic star fields with fixed seeds, so they need no data files. Put your
 own images in `data/raw/` (git-ignored); generated results go in `outputs/` (git-ignored).
@@ -1382,5 +1391,6 @@ src/astroidentify/
 6. **Evidence/confidence estimation** (done: rule-based support levels, not probabilities)
 7. CV/ML verification
 8. Solar-system objects
-9. FastAPI backend
-10. Web frontend and deployment
+9. **Web backend** (done: a standard-library server, `astroidentify serve`, instead of the planned
+   FastAPI backend)
+10. **Web frontend and deployment** (done: [astroidentify.space](https://astroidentify.space))

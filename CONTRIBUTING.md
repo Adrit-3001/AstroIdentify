@@ -38,6 +38,9 @@ ruff check . && ruff format .
 
 Both must pass.
 
+If you changed the landing page, also run its [motion tests](web/README.md#debug-and-test). If you
+changed how the site is served, try it with Docker ([docs/DEPLOY.md](docs/DEPLOY.md)).
+
 ## 4. Open a pull request
 
 - Open the PR against `main`.
@@ -48,6 +51,8 @@ Both must pass.
 All pull requests must pass the GitHub Actions CI checks before merging.
 
 A maintainer will review it. Small follow-up changes are normal.
+
+Merging doesn't change the live site: the maintainer updates the server separately.
 
 ## Project rules (important)
 
@@ -75,7 +80,8 @@ You are responsible for what you submit, so read the diff before opening the PR.
 src/astroidentify/   the package (one sub-package per pipeline stage)
 tests/               offline tests, mirrors src/
 scripts/             one-off diagnostic scripts
-web/                 landing page and web UI prototype
+web/                 the website's pages (live at https://astroidentify.space)
+deploy/              files for running the site on a server (see docs/DEPLOY.md)
 docs/prompts/        original milestone specs (history, optional reading)
 astroidentify.example.toml   example run file
 ```

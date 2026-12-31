@@ -9,13 +9,15 @@
 4.1. ✅ Saturated-star astrometric centroid calibration
 5. ✅ Object annotation and identification
 6. ✅ Evidence and confidence estimation
-6.1. 🚧 Object inspection / field visualization
+6.1. ✅ Object inspection / field visualization
 7. ⬜ Computer-vision / ML verification
 8. ⬜ Solar-system support
-9. ⬜ FastAPI backend
-10. ⬜ Web frontend and deployment
+9. ✅ Web backend (Python standard library server, `astroidentify serve`; replaces the planned FastAPI backend)
+10. ✅ Web frontend and deployment (live at https://astroidentify.space, see `docs/DEPLOY.md`)
 
-**Current focus: Milestone 6.1 only. Do not begin Milestone 7.**
+**Milestone 6.1 is complete and the website is live. Current focus: fixes and open issues. Do not begin Milestone 7 unless the maintainer asks for it.**
+
+The rest of this file is the Milestone 6.1 specification. Its scientific/display separation rules still apply to all work.
 
 ## Purpose
 

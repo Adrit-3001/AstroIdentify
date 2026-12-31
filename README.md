@@ -8,6 +8,11 @@ says how well the image supports each identification.
 
 No coordinates or hints needed: it solves the position from the stars alone.
 
+**Try it in your browser: [astroidentify.space](https://astroidentify.space).** Upload a JPEG, PNG or
+FITS image of up to 64 MB. An analysis usually takes a few minutes; images are analysed one at a
+time, so there can be a queue. Uploads and results are deleted 24 hours after the analysis ends
+([privacy](https://astroidentify.space/privacy.html)).
+
 ## How it works
 
 ```text
@@ -43,7 +48,7 @@ astroidentify run my-image.toml
 
 Results go to `outputs/`.
 
-**Web interface** (upload an image, view and download the annotated result):
+**Web interface on your own computer** (the same site as astroidentify.space):
 
 ```bash
 astroidentify serve    # open http://127.0.0.1:8765/
@@ -64,8 +69,9 @@ astroidentify serve    # open http://127.0.0.1:8765/
 
 ## Project status
 
-Milestones 1-6.1 are complete (preprocessing through object inspection). Next: ML
-verification, Solar System objects, an API and a hosted frontend.
+Milestones 1-6.1 are complete (preprocessing through object inspection), and the website has been
+public since December 2026. Not started: ML verification
+([design issue](https://github.com/Adrit-3001/AstroIdentify/issues/31)) and Solar System objects.
 
 ## Contributing
 
@@ -79,7 +85,8 @@ ruff check . && ruff format --check .
 
 ## More documentation
 
-- [docs/DEPLOY.md](docs/DEPLOY.md): put the website on a public server with Docker and HTTPS.
+- [docs/DEPLOY.md](docs/DEPLOY.md): put the website on a public server with Docker and HTTPS,
+  and keep it running.
 - [docs/REFERENCE.md](docs/REFERENCE.md): the full per-milestone reference (outputs, options,
   methods, known limitations)
 - [docs/prompts/](docs/prompts/): the original milestone specs

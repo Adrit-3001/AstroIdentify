@@ -1,7 +1,7 @@
 # Putting AstroIdentify on the internet
 
 This guide takes you from nothing to a public HTTPS site. The usual setup is Docker Compose on
-one Linux machine.
+one Linux machine. [astroidentify.space](https://astroidentify.space) runs this way.
 
 ```text
 visitor ──HTTPS──> Caddy ──> astroidentify serve ──> one worker process per analysis ──> solve-field
@@ -22,7 +22,8 @@ files and minutes of CPU time.
 | Network | Outbound HTTPS | Gaia archive and SIMBAD |
 
 Measured with the container limited to 2 cores and 3 GB: an M57 image (2560×1920) took 64 s from
-upload to result.
+upload to result. On the live site (a rented server with 4 cores and 8 GB), a test image takes
+about 2 minutes.
 
 Uploads are refused with a clear message when less than 1 GB of disk is free.
 
@@ -33,8 +34,8 @@ Any of these works with the steps below.
 - **Oracle Cloud Always Free** (no monthly cost): an Ampere A1 (ARM) instance with Ubuntu, 2 cores
   and 12 GB. It needs a payment card to sign up, free capacity is often sold out, and Oracle can
   reclaim instances that stay idle for 7 days.
-- **A small rented server** with Ubuntu, 2 cores, 4 GB and 40 GB of disk, such as OVHcloud's VPS-1
-  or Hetzner's CX23.
+- **A small rented server** with Ubuntu, 2 cores, 4 GB and 40 GB of disk, such as Contabo's Cloud VPS
+  (used for the live site), OVHcloud's VPS-1 or Hetzner's CX23. Cheap plans are sometimes sold out.
 - **A computer at home** through Cloudflare Tunnel (step 3b). The site is only up while the
   computer is, and strangers' files are processed on it.
 
@@ -48,11 +49,31 @@ sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
 sudo netfilter-persistent save
 ```
 
+Before going public, secure a rented server:
+
+1. Log in with an SSH key, and back up the private key.
+2. Once the key works, turn off password logins. Create
+   `/etc/ssh/sshd_config.d/00-keys-only.conf` with the lines below, run
+   `sudo sshd -t && sudo systemctl reload ssh`, and test a **second** login before closing the first.
+
+   ```text
+   PasswordAuthentication no
+   KbdInteractiveAuthentication no
+   PermitRootLogin prohibit-password
+   ```
+3. Install the system updates and restart.
+
 ## 2. Get a host name
 
 Point an **A record** at the machine's IPv4 address. A free subdomain (for example from DuckDNS)
 works as well as a bought domain. Don't add an AAAA (IPv6) record: with Docker's default network,
 all IPv6 visitors would share one address and one set of limits.
+
+**Moving a domain from another host** (such as Vercel): test the new server first (below), then
+replace the old records for both the bare domain and `www`. Keep both names working, because
+browsers remember the old host's redirect between them. Start Caddy with the real `SITE_ADDRESS` only
+once the names point at the new machine, or it can't get certificates. Afterwards, remove the domain
+from the old host.
 
 ## 3. Start the site
 
@@ -71,6 +92,12 @@ To answer on `www` too, add an A record for it and list both names:
 
 Caddy gets the HTTPS certificate by itself and renews it. The host name must already point at the
 machine.
+
+To test the site before it is public, leave `SITE_ADDRESS` empty and set
+`HTTP_PORT=127.0.0.1:8080` and `HTTPS_PORT=127.0.0.1:8443` in `.env`. Then only the machine itself can
+open it. From your computer, `ssh -L 8080:127.0.0.1:8080 <server>` makes it available at
+<http://127.0.0.1:8080/>. To go live, undo the port lines, set `SITE_ADDRESS` and run
+`docker compose up -d`.
 
 ### 3b. From a computer at home: Cloudflare Tunnel
 
@@ -103,13 +130,38 @@ real image. Then:
 
 | Task | Command |
 | --- | --- |
-| Update to the newest version | `git pull && docker compose up -d --build` (an analysis in progress is marked failed) |
+| Update to the newest version | see [Updating](#updating) |
 | Logs | `docker compose logs -f app` |
 | Health | `curl https://astro.example.com/healthz` (200 when images can be analysed, else 503) |
 | One job's log | `docker compose exec app cat /data/jobs/<job id>/worker.log` |
 | Stop | `docker compose down` (add `-v` to also delete jobs, the catalogue cache and certificates) |
 | Free old build files | `docker image prune` |
 
+### Updating
+
+Merging into `main` doesn't change a running site. On the server, in the repository's directory:
+
+```bash
+git pull --ff-only
+docker compose build
+curl https://astro.example.com/healthz    # wait until "waiting" and "running" are both 0
+docker compose up -d
+docker compose up -d --force-recreate --no-deps caddy
+```
+
+The site is down for a few seconds, and an analysis in progress is marked failed. The last command is
+needed when `deploy/Caddyfile` changed: Docker doesn't notice that by itself. Then run the check from
+step 4 again.
+
+### Good to know
+
+- **System updates:** Ubuntu installs security updates by itself, but some need a restart (the file
+  `/var/run/reboot-required` then exists). The site starts again by itself afterwards.
+- **Bots** find a new site within minutes and try many addresses. 404 and 400 lines in the log are
+  normal.
+- **Proxy connections:** `deploy/Caddyfile` turns off connection reuse between Caddy and the app
+  (`keepalive off`). Keep that, also with another proxy: it is a second safeguard against one
+  visitor's request being mixed into another's.
 - **Backups:** none needed. Jobs expire after 24 hours and the catalogue cache rebuilds itself.
 - **Catalogue cache:** it is never trimmed. If it gets large, empty it with
   `docker compose exec app sh -c 'rm -rf /data/cache/*'`.

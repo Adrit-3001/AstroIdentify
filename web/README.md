@@ -1,4 +1,8 @@
-# AstroIdentify landing page
+# AstroIdentify website pages
+
+These pages are live at [astroidentify.space](https://astroidentify.space). Most of this file is about
+the landing page; the upload workspace is described in
+[docs/REFERENCE.md](../docs/REFERENCE.md#website-upload-analyze-download).
 
 The landing page uses plain HTML, CSS, and JavaScript modules. There is no build step.
 The sky uses WebGL2, with local images as a fallback. All fonts, photographs, and
@@ -123,6 +127,8 @@ Keys far apart in space but close in time make the comet fast.
 ```text
 web/
   index.html            page content (accessible HTML above the canvas)
+  analyze.html          upload workspace: progress, results and display options
+  privacy.html          what happens to uploads; keep it true when the server changes
   404.html              page for unknown addresses; its paths start at the site root
   robots.txt            keeps crawlers out of /api/
   styles.css            page layout and typography
