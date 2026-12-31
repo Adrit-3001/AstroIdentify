@@ -43,5 +43,11 @@
 		-Server
 	}
 
-	reverse_proxy {$APP_ADDRESS:127.0.0.1:8765}
+	# One connection per request, so nothing left over from one visitor's request can ever be
+	# read as part of the next one. The app closes such connections itself; this is the backup.
+	reverse_proxy {$APP_ADDRESS:127.0.0.1:8765} {
+		transport http {
+			keepalive off
+		}
+	}
 }

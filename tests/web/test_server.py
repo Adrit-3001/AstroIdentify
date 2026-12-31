@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import socket
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 import pytest
@@ -238,3 +241,42 @@ def test_view_can_include_undetected_objects(server, tmp_path):
     assert estimated == ["LEDA 1", "Vega"]
     status, headers, _ = _request(f"{server}/api/jobs/{job_id}/annotated.png?undetected=1")
     assert status == 200 and headers["Content-Type"] == "image/png"
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"POST /graphql HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"POST /api/other HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"POST /api/jobs HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"GET /missing HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"PUT / HTTP/1.1\r\nHost: x\r\nContent-Length: 11\r\n\r\n",
+        b"POST /graphql HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n",
+    ],
+)
+def test_an_unread_body_never_becomes_the_next_request(server, head):
+    address = urlsplit(server)
+    with socket.create_connection((address.hostname, address.port), timeout=10) as sock:
+        sock.sendall(head)
+        reply = http.client.HTTPResponse(sock)
+        reply.begin()
+        reply.read()
+        assert reply.getheader("Connection") == "close"
+        try:
+            sock.sendall(b"GET /api/config HTTP/1.1\r\nHost: x\r\n\r\n")
+            rest = sock.recv(1024)
+        except ConnectionError:
+            rest = b""
+        assert rest == b""
+
+
+def test_requests_without_a_body_keep_the_connection(server):
+    address = urlsplit(server)
+    connection = http.client.HTTPConnection(address.hostname, address.port, timeout=10)
+    for _ in range(2):
+        connection.request("GET", "/api/config")
+        reply = connection.getresponse()
+        assert reply.status == 200 and reply.read()
+        assert reply.getheader("Connection") is None
+    connection.close()

@@ -107,7 +107,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ----------------------------------------------------------------- plumbing
 
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        # Most handlers never read a body. Left on a reused connection it would be read as the
+        # start of the next request, which behind a proxy can be another visitor's.
+        if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != "0":
+            self.close_connection = True
+        return True
+
     def end_headers(self) -> None:
+        if self.close_connection:
+            self.send_header("Connection", "close")
         # Always fresh: avoids a browser mixing old and new versions of the site's files.
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
