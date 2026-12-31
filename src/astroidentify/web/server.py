@@ -99,6 +99,7 @@ class Handler(SimpleHTTPRequestHandler):
     server: AppServer
     server_version = "AstroIdentify"
     protocol_version = "HTTP/1.1"
+    _said_close = False  # whether the current answer has a Connection header
 
     def __init__(self, *args, **kwargs):
         # Per read or write, not per request: a slow upload that keeps moving is fine.
@@ -107,7 +108,27 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ----------------------------------------------------------------- plumbing
 
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        # Most handlers never read a body. Left on a reused connection it would be read as the
+        # start of the next request, which behind a proxy can be another visitor's.
+        if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != "0":
+            self.close_connection = True
+        return True
+
+    def send_response(self, code, message=None) -> None:
+        self._said_close = False
+        super().send_response(code, message)
+
+    def send_header(self, keyword, value) -> None:
+        if keyword.lower() == "connection":  # the standard error page sends it too
+            self._said_close = True
+        super().send_header(keyword, value)
+
     def end_headers(self) -> None:
+        if self.close_connection and not self._said_close:
+            self.send_header("Connection", "close")
         # Always fresh: avoids a browser mixing old and new versions of the site's files.
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
