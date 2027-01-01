@@ -1,0 +1,31 @@
+{
+  "image": "eso9903b.jpg",
+  "sha256": "d79afc632eebf030be6f1654ac198beffbd46b9528176361b1e539b7fe916bf7",
+  "source": "https://www.eso.org/public/images/eso9903b/",
+  "download": "https://cdn.eso.org/images/screen/eso9903b.jpg",
+  "credit": "ESO",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "width": 1280,
+  "height": 1278,
+  "approx_center_ra_deg": 11.9871933,
+  "approx_center_dec_deg": -25.206719,
+  "pixel_scale_arcsec": 0.40826,
+  "center_tolerance_deg": 0.00277778,
+  "min_stars_detected": 30,
+  "gaia_credit": "ESA/Gaia/DPAC",
+  "gaia_dr3_query": "SELECT TOP 650 source_id,ra,dec,phot_g_mean_mag FROM gaia_dr3_source WHERE CONTAINS(POINT(ra,dec),CIRCLE(11.9868671,-25.2065801,0.110683))=1 AND phot_g_mean_mag IS NOT NULL ORDER BY phot_g_mean_mag ASC",
+  "landmarks": [
+    {"source_id": "2345531157024171648", "ra_deg": 11.98623071279, "dec_deg": -25.23758945644, "x": 647.097, "y": 910.98},
+    {"source_id": "2345531500621314816", "ra_deg": 11.95570578351, "dec_deg": -25.21241609985, "x": 890.545, "y": 688.981},
+    {"source_id": "2345531294463947136", "ra_deg": 11.94489379619, "dec_deg": -25.24292730167, "x": 976.529, "y": 957.776},
+    {"source_id": "2345531363182373632", "ra_deg": 11.92797029566, "dec_deg": -25.22563173665, "x": 1111.462, "y": 805.3},
+    {"source_id": "2345531912938186496", "ra_deg": 11.97108648944, "dec_deg": -25.1943479999, "x": 767.936, "y": 529.49},
+    {"source_id": "2345533042514955776", "ra_deg": 11.95058109442, "dec_deg": -25.14121997544, "x": 931.734, "y": 60.863},
+    {"source_id": "2345531569340789248", "ra_deg": 12.01129078311, "dec_deg": -25.22469484832, "x": 446.906, "y": 797.279},
+    {"source_id": "2345344033889642752", "ra_deg": 12.03621491699, "dec_deg": -25.20605800451, "x": 248.434, "y": 632.758},
+    {"source_id": "2345533557911276416", "ra_deg": 12.01665076269, "dec_deg": -25.15038324398, "x": 404.608, "y": 141.405},
+    {"source_id": "2345532046082786304", "ra_deg": 12.00084073125, "dec_deg": -25.16478725591, "x": 530.6, "y": 268.816},
+    {"source_id": "2345345511357155456", "ra_deg": 12.05362965397, "dec_deg": -25.19776177068, "x": 109.678, "y": 559.421}
+  ]
+}

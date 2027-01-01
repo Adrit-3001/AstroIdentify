@@ -24,6 +24,12 @@ outputs/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/benchmark/.gitkeep
+# Small ESO fixtures only. Keep other downloads and derived files ignored.
+!data/benchmark/README.md
+!data/benchmark/eso?????/
+data/benchmark/eso?????/*
+!data/benchmark/eso?????/expected.json
+!data/benchmark/eso?????/eso?????.jpg
 !outputs/.gitkeep
 
 # Editors / OS
